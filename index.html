@@ -1,0 +1,159 @@
+<meta charset="UTF-8">
+<!-- 1. GAS連携 設定欄（設定エリアやモーダル内に配置） -->
+<section id="gas-settings" style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin: 16px 0; max-width: 640px;">
+  <h3 style="margin-top: 0;">GAS連携設定</h3>
+
+  <div style="margin-bottom: 10px;">
+    <label for="gas-url" style="display: block; font-size: 13px; font-weight: bold;">GAS WebアプリURL（/exec）</label>
+    <input id="gas-url" type="url" placeholder="https://script.google.com/macros/s/xxxxx/exec" style="width: 100%; padding: 8px; margin-top: 4px;" />
+  </div>
+
+  <div style="margin-bottom: 12px;">
+    <label for="gas-token" style="display: block; font-size: 13px; font-weight: bold;">APIトークン（CONFIG.API_TOKEN と一致）</label>
+    <input id="gas-token" type="password" placeholder="設定したランダム文字列" style="width: 100%; padding: 8px; margin-top: 4px;" />
+  </div>
+
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    <button type="button" id="gas-save-btn">設定を保存</button>
+    <button type="button" id="gas-ping-btn">接続テスト（ping）</button>
+    <button type="button" id="gas-test-mail-btn">通知テスト送信</button>
+  </div>
+
+  <p id="gas-status" style="margin-top: 10px; font-size: 13px; color: #334155;">未確認</p>
+</section>
+
+<script>
+(() => {
+  const STORAGE_KEY_URL = 'gas_webapp_url_v1';
+  const STORAGE_KEY_TOKEN = 'gas_api_token_v1';
+
+  const urlInput = document.getElementById('gas-url');
+  const tokenInput = document.getElementById('gas-token');
+  const statusEl = document.getElementById('gas-status');
+  const saveBtn = document.getElementById('gas-save-btn');
+  const pingBtn = document.getElementById('gas-ping-btn');
+  const testMailBtn = document.getElementById('gas-test-mail-btn');
+
+  // 保存済み設定の復元
+  if (urlInput) urlInput.value = localStorage.getItem(STORAGE_KEY_URL) || '';
+  if (tokenInput) tokenInput.value = localStorage.getItem(STORAGE_KEY_TOKEN) || '';
+
+  function setStatus(text, isError = false) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.style.color = isError ? '#b91c1c' : '#0f766e';
+  }
+
+  function getGasConfig() {
+    const url = (urlInput ? urlInput.value : localStorage.getItem(STORAGE_KEY_URL) || '').trim();
+    const token = (tokenInput ? tokenInput.value : localStorage.getItem(STORAGE_KEY_TOKEN) || '').trim();
+    return { url, token };
+  }
+
+  // 2. GASへPOST送信する共通関数（文字化け防止のため text() 経由でJSON解釈）
+  async function sendToGas(action, payload = {}, { silent = false } = {}) {
+    const { url, token } = getGasConfig();
+    if (!url || !token) {
+      const msg = 'GAS WebアプリURLとAPIトークンを入力して保存してください。';
+      if (!silent) setStatus(msg, true);
+      return { ok: false, error: msg };
+    }
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token, action, payload })
+      });
+
+      const rawText = await res.text();
+      let json;
+      try {
+        json = JSON.parse(rawText);
+      } catch (_) {
+        throw new Error('JSON以外の応答が返りました: ' + rawText.slice(0, 120));
+      }
+
+      if (!json.ok) {
+        throw new Error(json.error || 'GAS側でエラーが返されました');
+      }
+
+      return json;
+    } catch (err) {
+      if (!silent) setStatus('送信エラー: ' + err.message, true);
+      return { ok: false, error: err.message };
+    }
+  }
+
+  // 3. 画面内エラーの自動通知処理（多重送信防止つき）
+  let lastErrorSignature = '';
+  let lastErrorSentAt = 0;
+
+  async function autoNotifyError(title, detail, type = 'auto_error') {
+    const signature = `${title}|${detail}`;
+    const now = Date.now();
+    // 同じエラーが30秒以内に連続発生した場合はスパム防止のためスキップ
+    if (signature === lastErrorSignature && now - lastErrorSentAt < 30000) {
+      return;
+    }
+    lastErrorSignature = signature;
+    lastErrorSentAt = now;
+
+    await sendToGas(
+      'notify_error',
+      {
+        title,
+        type,
+        message: `${detail}\n発生日時: ${new Date().toLocaleString('ja-JP')}\n画面URL: ${location.href}`
+      },
+      { silent: true }
+    );
+  }
+
+  // 未処理のJSエラー・Promise拒否を拾って自動通知
+  window.addEventListener('error', (event) => {
+    const detail = `${event.message || '不明なエラー'} (${event.filename || ''}:${event.lineno || ''})`;
+    autoNotifyError('Webアプリ画面エラー', detail, 'window_error');
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason instanceof Error ? event.reason.message : String(event.reason || '非同期エラー');
+    autoNotifyError('非同期処理エラー', reason, 'unhandled_rejection');
+  });
+
+  // ボタン操作イベント
+  saveBtn?.addEventListener('click', () => {
+    const url = (urlInput?.value || '').trim();
+    const token = (tokenInput?.value || '').trim();
+    localStorage.setItem(STORAGE_KEY_URL, url);
+    localStorage.setItem(STORAGE_KEY_TOKEN, token);
+    setStatus('GAS設定を保存しました。');
+  });
+
+  pingBtn?.addEventListener('click', async () => {
+    setStatus('接続確認中...');
+    const result = await sendToGas('ping', {});
+    if (result.ok) {
+      setStatus(`接続成功: ${result.data?.message || 'OK'} (${result.data?.time || ''})`);
+    }
+  });
+
+  testMailBtn?.addEventListener('click', async () => {
+    setStatus('テスト通知を送信中...');
+    const result = await sendToGas('notify_error', {
+      title: 'index.html テスト通知',
+      type: 'manual_test',
+      message: 'WebアプリのGAS連携設定画面から送信されたテスト通知です。'
+    });
+    if (result.ok) {
+      setStatus(`通知送信成功: ${result.data?.sentTo || '送信完了'}`);
+    }
+  });
+
+  // 外部（既存の予定登録・お礼メール処理など）から呼び出せるように公開
+  window.DivingGasClient = {
+    send: sendToGas,
+    notifyError: autoNotifyError
+  };
+})();
+</script>

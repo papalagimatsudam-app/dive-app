@@ -1,4 +1,3 @@
-<meta charset="UTF-8">
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -6,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>顧客＆スケジュール統合管理アプリ</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     body {
@@ -14,7 +15,7 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
-  <!-- トースト通知エリア（alert()の代替） -->
+  <!-- トースト通知エリア -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- ヘッダーバー -->
@@ -26,37 +27,24 @@
         </div>
         <div>
           <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">ダイビング顧客＆スケジュール統合管理</h1>
-          <p class="text-[11px] text-slate-500">GCal双方向同期・タスク・器材自動集計・お礼リマインド・名簿CSV/Sheets反映</p>
+          <p class="text-[11px] text-slate-500">Excel/PDF添付＆AI抽出・GCal同期・タスク・器材集計・IGアカウント連携・メール下書き/送信</p>
         </div>
       </div>
 
       <!-- クイック取込・同期アクション -->
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          id="importExcelBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition cursor-pointer"
-        >
-          📊 名簿Excel取込
-        </button>
-        <button
-          id="ingestMailPdfBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition cursor-pointer"
-        >
-          📄 PDF「松」シフト取込
-        </button>
-        <label class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition cursor-pointer">
-          📁 CSV取込
-          <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
+        <label class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 transition cursor-pointer">
+          📊 Excel添付
+          <input id="excelFileInput" type="file" accept=".xlsx,.xls" class="hidden" />
         </label>
-        <button
-          id="pullFromGcalBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 transition cursor-pointer"
-        >
-          ⬇️ GCalから取込（双方向同期）
-        </button>
+        <label class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition cursor-pointer">
+          📄 PDF添付
+          <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+        </label>
+        <label class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition cursor-pointer">
+          📁 CSV添付
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        </label>
         <button
           id="syncAllGcalBtn"
           type="button"
@@ -76,7 +64,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
         <div>
           <h2 class="text-base font-bold text-slate-900">🔌 GAS連携設定</h2>
-          <p class="text-xs text-slate-500">iPad/ブラウザにGAS WebアプリURLとAPIトークンを保存し、カレンダー・Sheets・Gmailと連携します</p>
+          <p class="text-xs text-slate-500">GAS WebアプリURLとAPIトークンを保存し、カレンダー・Sheets・Gmail・AIファイル抽出と連携します</p>
         </div>
         <span id="gas-status" class="text-xs font-semibold text-slate-600">未確認</span>
       </div>
@@ -128,14 +116,58 @@
     </section>
 
     <!-- ========================================================= -->
-    <!-- 1. 最上部：独自カレンダー ＋ スケジュール・担当顧客一覧（融合） -->
+    <!-- 0.5 添付ファイル（Excel / PDF / CSV）＆ AI中身抽出パネル -->
+    <!-- ========================================================= -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">📎 添付ファイル＆中身参照AI抽出</h2>
+          <p class="text-xs text-slate-500">添付したExcel・PDF・CSVのテキスト/表データを読み込み、AIでスケジュール・顧客データを抽出して反映できます</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="attachedFileBadge" class="text-xs font-semibold text-slate-500">添付ファイル: なし</span>
+          <button
+            id="runAiExtractBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white transition cursor-pointer"
+          >
+            🤖 AIで中身を抽出＆反映
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-5 space-y-2">
+          <label for="aiExtractPrompt" class="block text-xs font-semibold text-slate-600">AI抽出指示（任意）</label>
+          <input
+            id="aiExtractPrompt"
+            type="text"
+            placeholder="例：日付・時間・顧客名・コース・器材サイズ・備考を抽出してください"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-violet-500 focus:outline-none"
+          />
+          <div id="aiExtractSummary" class="rounded-xl bg-slate-100 border border-slate-200 p-2.5 text-xs text-slate-600 min-h-[76px]">
+            Excel（.xlsx/.xls）またはPDF（.pdf）を添付すると、ここに抽出プレビューと反映結果が表示されます。
+          </div>
+        </div>
+        <div class="lg:col-span-7 space-y-1">
+          <label for="attachedFileContent" class="block text-xs font-semibold text-slate-600">添付ファイルの中身（参照・編集可能）</label>
+          <textarea
+            id="attachedFileContent"
+            rows="5"
+            placeholder="ここに添付されたExcelやPDFのテキスト・表内容が展開されます。直接追記・修正してAI抽出することもできます。"
+            class="w-full rounded-xl bg-slate-100 text-slate-700 border border-slate-300 px-3 py-2 text-xs focus:bg-white focus:ring-2 focus:ring-violet-500 focus:outline-none"
+          ></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- 1. 独自カレンダー ＋ スケジュール・担当顧客一覧           -->
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
-      <!-- カレンダーヘッダー（年月・月/週/日切替・移動） -->
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div class="flex flex-wrap items-center gap-2.5">
           <h2 id="calendarTitle" class="text-lg sm:text-xl font-bold text-slate-900">2026年 12月</h2>
-          <!-- 月・週・日 表示切替ボタン -->
           <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
             <button
               type="button"
@@ -226,13 +258,13 @@
           <input
             id="quickName"
             type="text"
-            placeholder="顧客名 または 予定（例: 公休 / 田中 太郎）"
+            placeholder="顧客名 または 予定（例: 公休 / ファンダイブ）"
             class="sm:col-span-3 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <input
             id="quickShop"
             type="text"
-            placeholder="申込店・コース（例: 伊豆店 / ライセンス講習海洋）"
+            placeholder="申込店・コース"
             class="sm:col-span-2 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <button
@@ -269,10 +301,9 @@
         </span>
       </div>
 
-      <!-- お礼メール未作成リマインドバナー（担当後2日後期限） -->
+      <!-- お礼メール未作成リマインドバナー -->
       <div id="thankYouReminderBanner" class="hidden rounded-2xl border-2 border-teal-400 bg-teal-50/80 p-3 space-y-2"></div>
 
-      <!-- カレンダー本体 ＋ 統合されたスケジュール・担当顧客一覧 -->
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         <!-- 左側（8カラム）：カレンダー表示 ＋ 選択日の器材必要数自動集計 -->
         <div class="xl:col-span-8 space-y-4">
@@ -288,7 +319,6 @@
 
           <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
 
-          <!-- 選択日のレンタル器材＆サイズ別必要数自動集計パネル -->
           <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
@@ -301,28 +331,20 @@
           </div>
         </div>
 
-        <!-- 右側（4カラム）：Googleカレンダータスク ＋ 融合されたスケジュール・担当顧客一覧 -->
+        <!-- 右側（4カラム）：Googleカレンダータスク ＋ スケジュール・担当顧客一覧 -->
         <div class="xl:col-span-4 space-y-3">
-          <!-- Googleカレンダー連携タスクパネル -->
           <div class="rounded-2xl border border-teal-200 bg-teal-50/50 p-3 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
                 <span class="text-sm font-bold text-teal-950">☑️ Googleカレンダー タスク</span>
                 <span id="gcalTaskPendingBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-600 text-white">未完了 0件</span>
               </div>
-              <button
-                id="syncGcalTasksBtn"
-                type="button"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 transition cursor-pointer"
-              >
-                🔄 タスク同期
-              </button>
             </div>
             <div class="flex flex-wrap sm:flex-nowrap gap-1.5">
               <input
                 id="newGcalTaskTitle"
                 type="text"
-                placeholder="タスクを追加（例: お礼メール作成 / 器材準備）"
+                placeholder="タスクを追加"
                 class="flex-1 min-w-0 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <input
@@ -342,7 +364,6 @@
             <div id="gcalTaskList" class="space-y-1.5 max-h-[190px] overflow-y-auto pr-0.5"></div>
           </div>
 
-          <!-- スケジュール・担当顧客一覧ヘッダー -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div>
               <h3 class="text-sm font-bold text-slate-900">📋 スケジュール・担当顧客一覧</h3>
@@ -368,20 +389,19 @@
 
           <div id="activeFilterBadge" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800"></div>
 
-          <!-- スケジュールカード一覧 -->
           <div id="bookingListContainer" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================= -->
-    <!-- 2. 担当顧客情報・器材レンタルチェック・メール送信パネル -->
+    <!-- 2. 担当顧客情報・器材レンタルチェック・メール下書き＆送信 -->
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-base sm:text-lg font-bold text-slate-900">👤 担当顧客情報・器材レンタル＆メール送信</h2>
-          <p class="text-xs text-slate-500">スケジュールカードを選択すると詳細編集・器材レンタルチェック・案内/お礼メール作成が行えます</p>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">👤 担当顧客情報・器材レンタル＆顧客メール</h2>
+          <p class="text-xs text-slate-500">スケジュールカードを選択すると詳細編集・器材レンタルチェック・メール下書き作成/送信が行えます</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button
@@ -392,18 +412,18 @@
             ＋ 新規顧客入力モード
           </button>
           <button
-            id="sendTemplateMailBtn"
-            type="button"
-            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-xs transition cursor-pointer"
-          >
-            ✉️ 事前案内テンプレメール送信
-          </button>
-          <button
-            id="createThankYouDraftBtn"
+            id="createCustomerDraftBtn"
             type="button"
             class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer"
           >
-            💌 Gmailお礼メール下書き作成
+            📝 メール下書き作成
+          </button>
+          <button
+            id="sendCustomerEmailBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-xs transition cursor-pointer"
+          >
+            ✉️ メール送信
           </button>
         </div>
       </div>
@@ -422,16 +442,16 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">お名前 / 予定名 *</label>
-            <input id="custName" type="text" required placeholder="例: 山田 花子" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custName" type="text" required placeholder="お名前 または 予定名" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">申込店・コース</label>
-            <input id="custShop" type="text" placeholder="例: 伊豆店 / ライセンス講習海洋" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custShop" type="text" placeholder="申込店・コース" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">年齢</label>
-            <input id="custAge" type="number" min="5" max="100" placeholder="例: 29" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custAge" type="number" min="5" max="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">性別</label>
@@ -444,28 +464,28 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">在住地域</label>
-            <input id="custArea" type="text" placeholder="例: 東京都渋谷区" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custArea" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">連絡先（Email / 電話）</label>
-            <input id="custContact" type="text" placeholder="hanako@example.com / 090-..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custContact" type="text" placeholder="email@example.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">身長 (cm)</label>
-            <input id="custHeight" type="number" step="0.5" placeholder="例: 162" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custHeight" type="number" step="0.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">体重 (kg)</label>
-            <input id="custWeight" type="number" step="0.5" placeholder="例: 54" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custWeight" type="number" step="0.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">足のサイズ (cm)</label>
-            <input id="custShoe" type="number" step="0.5" placeholder="例: 24.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custShoe" type="number" step="0.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">視力・度付きレンズ</label>
-            <input id="custVision" type="text" placeholder="例: 裸眼 / -3.0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="custVision" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
 
           <div class="sm:col-span-2">
@@ -473,7 +493,7 @@
             <input id="custDriveUrl" type="url" placeholder="https://drive.google.com/..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">GoogleフォトURL（お礼メール写真共有用）</label>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">GoogleフォトURL（写真共有用）</label>
             <input id="custPhotoUrl" type="url" placeholder="https://photos.app.goo.gl/..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
         </div>
@@ -553,9 +573,15 @@
           <div id="selectedCustomerGearPreview" class="text-[11px] text-indigo-900 font-medium bg-white rounded-xl border border-indigo-100 px-3 py-2"></div>
         </div>
 
+        <!-- 備考欄（薄いグレー表示・入力で上書き） -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">備考・特記事項（リピート履歴・集合場所・アレルギー等）</label>
-          <textarea id="custNotes" rows="2" placeholder="例: 前回2026年8月ファンダイブ担当（リピート顧客）。駅9:00送迎。" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+          <label for="custNotes" class="block text-xs font-semibold text-slate-600 mb-1">備考・特記事項（薄いグレー欄・入力して保存すると上書きされます）</label>
+          <textarea
+            id="custNotes"
+            rows="2"
+            placeholder="備考を入力..."
+            class="w-full rounded-xl bg-slate-100 text-slate-600 border border-slate-300 px-3 py-2 text-xs focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition"
+          ></textarea>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2">
@@ -570,20 +596,49 @@
             type="submit"
             class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"
           >
-            💾 顧客情報・器材レンタルを保存
+            💾 顧客情報・備考を上書き保存
           </button>
         </div>
       </form>
     </section>
 
     <!-- ========================================================= -->
-    <!-- 3. Instagram投稿下書き作成                                 -->
+    <!-- 3. Instagramアカウント紐づけ＆投稿下書き作成             -->
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-base sm:text-lg font-bold text-slate-900">📸 Instagram 投稿下書き作成</h2>
-          <p class="text-xs text-slate-500">担当プログラムのポイントや海況メモからキャプション＆ハッシュタグを生成・保存</p>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">📸 Instagram アカウント紐づけ＆投稿下書き作成</h2>
+          <p class="text-xs text-slate-500">投稿に使うInstagramアカウントを紐づけて、キャプション＆ハッシュタグ下書きを作成・保存します</p>
+        </div>
+        <span id="igConnectedAccountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-pink-50 text-pink-800 border border-pink-200">
+          未紐づけ
+        </span>
+      </div>
+
+      <!-- Instagramアカウント紐づけ設定 -->
+      <div class="rounded-2xl border border-pink-100 bg-pink-50/40 p-3 space-y-2">
+        <div class="text-xs font-bold text-pink-950">🔗 Instagram アカウント紐づけ</div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+          <input
+            id="igAccountHandle"
+            type="text"
+            placeholder="@アカウントID（例: @diving_shop_okinawa）"
+            class="sm:col-span-5 rounded-xl border border-pink-200 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-pink-500 focus:outline-none"
+          />
+          <input
+            id="igAccountLabel"
+            type="text"
+            placeholder="アカウント表示名・店舗名（任意）"
+            class="sm:col-span-5 rounded-xl border border-pink-200 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-pink-500 focus:outline-none"
+          />
+          <button
+            id="linkIgAccountBtn"
+            type="button"
+            class="sm:col-span-2 w-full py-2 px-3 rounded-xl text-xs font-bold bg-pink-600 hover:bg-pink-700 text-white transition cursor-pointer"
+          >
+            アカウント紐づけ
+          </button>
         </div>
       </div>
 
@@ -605,30 +660,30 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">今日の海況・見られた生物メモ</label>
-            <input id="igMemoInput" type="text" placeholder="例: 透明度15m！カエルアンコウとアオリイカの群れに遭遇しました" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="igMemoInput" type="text" placeholder="海況・見られた生物・ポイントメモを入力" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">ハッシュタグ</label>
-            <input id="igTagsInput" type="text" value="#スキューバダイビング #伊豆ダイビング #海の思い出 #ダイビング好きな人と繋がりたい" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="igTagsInput" type="text" placeholder="#スキューバダイビング #海の思い出" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <button
             id="generateIgDraftBtn"
             type="button"
             class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-pink-600 to-amber-500 hover:opacity-95 text-white shadow-xs transition cursor-pointer"
           >
-            ✨ Instagram下書きを生成＆保存
+            ✨ 紐づけアカウントでInstagram下書き作成
           </button>
         </div>
 
         <div class="lg:col-span-6 space-y-2.5">
-          <div class="text-xs font-bold text-slate-700">保存済みInstagram下書き一覧（ワンクリックコピー）</div>
+          <div class="text-xs font-bold text-slate-700">作成済みInstagram下書き一覧（ワンクリックコピー）</div>
           <div id="igDraftList" class="space-y-2 max-h-[240px] overflow-y-auto pr-1"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================= -->
-    <!-- 4. 担当顧客の自動分類分け（性別・申込店・在住地域・年齢）  -->
+    <!-- 4. 担当顧客の自動分類分け                                 -->
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -641,26 +696,19 @@
     </section>
 
     <!-- ========================================================= -->
-    <!-- 5. お礼メール下書き一覧・返信内容分析＆アクティブ顧客属性 -->
+    <!-- 5. 顧客メール下書き＆送信ログ・返信分析                   -->
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-base sm:text-lg font-bold text-slate-900">💌 お礼メール下書き＆返信分析・アクティブ顧客属性</h2>
-          <p class="text-xs text-slate-500">お礼メールへの返信内容を自動解析し、返信率の高いアクティブ層の属性を可視化します</p>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">💌 顧客メール下書き・送信ログ＆返信分析</h2>
+          <p class="text-xs text-slate-500">作成した下書き・送信済みメールの履歴と返信内容インテント・アクティブ属性を集計します</p>
         </div>
-        <button
-          id="simulateReplyBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition cursor-pointer"
-        >
-          📩 テスト返信を受信して分析
-        </button>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-6 space-y-2">
-          <div class="text-xs font-bold text-slate-700">作成済みお礼メール下書き＆返信ログ</div>
+          <div class="text-xs font-bold text-slate-700">メール下書き・送信履歴</div>
           <div id="thankYouDraftList" class="space-y-2 max-h-[260px] overflow-y-auto pr-1"></div>
         </div>
         <div class="lg:col-span-6 space-y-3">
@@ -675,20 +723,19 @@
     <!-- ========================================================= -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- スプレッドシート反映 -->
         <div class="lg:col-span-6 space-y-3">
           <div class="border-b border-slate-100 pb-2">
             <h2 class="text-base font-bold text-slate-900">📗 Googleスプレッドシート反映・CSV出力</h2>
-            <p class="text-xs text-slate-500">スケジュール台帳および担当顧客名簿をGoogleスプレッドシートへ同期・CSV出力します</p>
+            <p class="text-xs text-slate-500">スケジュールおよび担当顧客名簿をGoogleスプレッドシート（Schedules / Customers）へ同期・CSV出力します</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">スプレッドシート名</label>
-              <input id="sheetDocName" type="text" value="2026_ダイビング顧客＆スケジュール管理台帳" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">台帳ラベル</label>
+              <input id="sheetDocName" type="text" placeholder="管理台帳名" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
             </div>
             <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">対象シートタブ</label>
-              <input id="sheetTabName" type="text" value="担当顧客名簿_スケジュール" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">対象シートメモ</label>
+              <input id="sheetTabName" type="text" placeholder="Schedules / Customers" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -707,2680 +754,4 @@
               👥 担当顧客名簿をSheetsへ反映
             </button>
             <button
-              id="downloadRosterCsvBtn"
-              type="button"
-              class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition cursor-pointer"
-            >
-              ⬇️ 顧客名簿CSV出力
-            </button>
-          </div>
-          <div id="sheetSyncStatus" class="text-[11px] text-slate-600 bg-slate-50 rounded-xl border border-slate-200 px-3 py-2">
-            最終同期: 未実行（ボタンを押すと台帳へ反映されます）
-          </div>
-        </div>
-
-        <!-- エラー・バグ発生時のメール通知＆フィードバック -->
-        <div class="lg:col-span-6 space-y-3">
-          <div class="border-b border-slate-100 pb-2">
-            <h2 class="text-base font-bold text-slate-900">🛡️ エラー・バグ自動検知＆メール通知</h2>
-            <p class="text-xs text-slate-500">予期せぬエラー発生時にGAS経由でメール通知・フィードバック記録を行います</p>
-          </div>
-          <div class="flex flex-wrap sm:flex-nowrap gap-2">
-            <input
-              id="errorNotifyEmail"
-              type="email"
-              value="papalagimatsuda.m@gmail.com"
-              placeholder="通知先メールアドレス"
-              class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            />
-            <button
-              id="testErrorNotifyBtn"
-              type="button"
-              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition cursor-pointer whitespace-nowrap"
-            >
-              🧪 テスト検知・通知
-            </button>
-          </div>
-          <div class="flex flex-wrap sm:flex-nowrap gap-2">
-            <input
-              id="manualFeedbackInput"
-              type="text"
-              placeholder="改善要望・不具合メモをメール送信..."
-              class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            />
-            <button
-              id="sendManualFeedbackBtn"
-              type="button"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white transition cursor-pointer whitespace-nowrap"
-            >
-              📤 フィードバック送信
-            </button>
-          </div>
-          <div id="errorLogList" class="space-y-1.5 max-h-[110px] overflow-y-auto text-[11px]"></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- GAS連携クライアント（URL/トークン保存・ping・notify_error・window.DivingGasClient） -->
-  <script>
-    (() => {
-      const STORAGE_KEY_URL = 'gas_webapp_url_v1';
-      const STORAGE_KEY_TOKEN = 'gas_api_token_v1';
-
-      const urlInput = document.getElementById('gas-url');
-      const tokenInput = document.getElementById('gas-token');
-      const statusEl = document.getElementById('gas-status');
-      const saveBtn = document.getElementById('gas-save-btn');
-      const pingBtn = document.getElementById('gas-ping-btn');
-      const testMailBtn = document.getElementById('gas-test-mail-btn');
-
-      if (urlInput) urlInput.value = localStorage.getItem(STORAGE_KEY_URL) || '';
-      if (tokenInput) tokenInput.value = localStorage.getItem(STORAGE_KEY_TOKEN) || '';
-
-      function setGasStatus(text, isError = false) {
-        if (!statusEl) return;
-        statusEl.textContent = text;
-        statusEl.className = isError
-          ? 'text-xs font-bold text-rose-700'
-          : 'text-xs font-semibold text-teal-700';
-      }
-
-      function getGasConfig() {
-        const url = (urlInput ? urlInput.value : localStorage.getItem(STORAGE_KEY_URL) || '').trim();
-        const token = (tokenInput ? tokenInput.value : localStorage.getItem(STORAGE_KEY_TOKEN) || '').trim();
-        return { url, token };
-      }
-
-      async function sendToGas(action, payload = {}, { silent = false } = {}) {
-        const { url, token } = getGasConfig();
-        if (!url || !token) {
-          const msg = 'GAS WebアプリURLとAPIトークンを入力して保存してください。';
-          if (!silent) setGasStatus(msg, true);
-          return { ok: false, error: msg, unconfigured: true };
-        }
-
-        try {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ token, action, payload }),
-          });
-
-          const rawText = await res.text();
-          let json;
-          try {
-            json = JSON.parse(rawText);
-          } catch (_) {
-            throw new Error('JSON以外の応答が返りました: ' + rawText.slice(0, 120));
-          }
-
-          if (!json.ok) {
-            throw new Error(json.error || 'GAS側でエラーが返されました');
-          }
-
-          return json;
-        } catch (err) {
-          if (!silent) setGasStatus('送信エラー: ' + err.message, true);
-          return { ok: false, error: err.message };
-        }
-      }
-
-      let lastErrorSignature = '';
-      let lastErrorSentAt = 0;
-
-      async function autoNotifyError(title, detail, type = 'auto_error') {
-        const signature = `${title}|${detail}`;
-        const now = Date.now();
-        if (signature === lastErrorSignature && now - lastErrorSentAt < 30000) {
-          return { ok: false, skipped: true };
-        }
-        lastErrorSignature = signature;
-        lastErrorSentAt = now;
-
-        return await sendToGas(
-          'notify_error',
-          {
-            title,
-            type,
-            message: `${detail}\n発生日時: ${new Date().toLocaleString('ja-JP')}\n画面URL: ${location.href}`,
-          },
-          { silent: true }
-        );
-      }
-
-      saveBtn?.addEventListener('click', () => {
-        const url = (urlInput?.value || '').trim();
-        const token = (tokenInput?.value || '').trim();
-        localStorage.setItem(STORAGE_KEY_URL, url);
-        localStorage.setItem(STORAGE_KEY_TOKEN, token);
-        setGasStatus('GAS設定を保存しました。');
-      });
-
-      pingBtn?.addEventListener('click', async () => {
-        setGasStatus('接続確認中...');
-        const result = await sendToGas('ping', {});
-        if (result.ok) {
-          setGasStatus(`接続成功: ${result.data?.message || 'OK'} (${result.data?.time || ''})`);
-        }
-      });
-
-      testMailBtn?.addEventListener('click', async () => {
-        setGasStatus('テスト通知を送信中...');
-        const result = await sendToGas('notify_error', {
-          title: 'index.html テスト通知',
-          type: 'manual_test',
-          message: 'WebアプリのGAS連携設定画面から送信されたテスト通知です。',
-        });
-        if (result.ok) {
-          setGasStatus(`通知送信成功: ${result.data?.sentTo || '送信完了'}`);
-        }
-      });
-
-      window.DivingGasClient = {
-        send: sendToGas,
-        notifyError: autoNotifyError,
-        getConfig: getGasConfig,
-        setStatus: setGasStatus,
-      };
-    })();
-  </script>
-
-  <!-- 顧客＆スケジュール管理アプリ本体 -->
-  <script>
-    const STORAGE_KEY = 'diving_crm_calendar_state_v4';
-
-    const GEAR_ITEMS = [
-      { key: 'bcd', label: 'BCD' },
-      { key: 'regulator', label: 'レギュレーター' },
-      { key: 'wetsuit', label: 'ウェットスーツ' },
-      { key: 'drysuit', label: 'ドライスーツ' },
-      { key: 'maskSnorkel', label: 'マスクスノーケル' },
-      { key: 'fins', label: 'フィン' },
-      { key: 'gloves', label: 'グローブ' },
-      { key: 'boots', label: 'ブーツ' },
-      { key: 'hood', label: 'フード' },
-      { key: 'meshBag', label: 'メッシュバッグ' },
-      { key: 'ankleWeights', label: 'アンクルウェイト' },
-      { key: 'diveComputer', label: 'ダイブコンピュータ' },
-    ];
-
-    function createDefaultGearState(overrides = {}) {
-      const base = {};
-      for (const item of GEAR_ITEMS) {
-        base[item.key] = Boolean(overrides[item.key]);
-      }
-      return base;
-    }
-
-    const $ = (id) => document.getElementById(id);
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function showToast(title, message, variant = 'info') {
-      const container = $('toastContainer');
-      if (!container) return;
-      const borderMap = {
-        info: 'border-indigo-300 bg-white text-slate-800',
-        warn: 'border-amber-400 bg-amber-50 text-amber-950',
-        error: 'border-rose-400 bg-rose-50 text-rose-950',
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto rounded-2xl border-2 ${borderMap[variant] || borderMap.info} shadow-lg p-3.5 transition-all duration-300`;
-      el.innerHTML = `
-        <div class="text-xs font-bold">${escapeHtml(title)}</div>
-        <div class="text-[11px] mt-0.5 leading-relaxed opacity-90">${escapeHtml(message)}</div>
-      `;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 4200);
-    }
-
-    function formatDateStr(year, monthIndex, day) {
-      const y = String(year);
-      const m = String(monthIndex + 1).padStart(2, '0');
-      const d = String(day).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    }
-
-    function parseDateStr(dateStr) {
-      const parts = String(dateStr || '').split('-').map(Number);
-      if (parts.length !== 3 || parts.some(isNaN)) return new Date(2026, 11, 3);
-      return new Date(parts[0], parts[1] - 1, parts[2]);
-    }
-
-    function addDaysToDateStr(dateStr, deltaDays) {
-      const dt = parseDateStr(dateStr);
-      dt.setDate(dt.getDate() + deltaDays);
-      return formatDateStr(dt.getFullYear(), dt.getMonth(), dt.getDate());
-    }
-
-    function getTodayDateStr() {
-      const now = new Date();
-      return formatDateStr(now.getFullYear(), now.getMonth(), now.getDate());
-    }
-
-    function buildStartEndIso(dateStr, timeStr) {
-      const baseDate = parseDateStr(dateStr);
-      let start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 9, 0, 0);
-      let end = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 10, 0, 0);
-
-      if (timeStr === '終日') {
-        start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 0, 0, 0);
-        end = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 23, 59, 0);
-      } else if (/^\d{1,2}:\d{2}$/.test(String(timeStr || '').trim())) {
-        const [hh, mm] = String(timeStr).trim().split(':').map(Number);
-        start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mm, 0);
-        end = new Date(start.getTime() + 60 * 60 * 1000);
-      }
-
-      return {
-        startIso: start.toISOString(),
-        endIso: end.toISOString(),
-      };
-    }
-
-    let state = {
-      viewMode: 'month',
-      viewYear: 2026,
-      viewMonth: 11,
-      selectedDate: '2026-12-03',
-      selectedBookingId: 'bk-102',
-      activeFilter: null,
-      gcalTasks: [
-        {
-          id: 'task-1',
-          title: '佐藤 健太 様 お礼メール作成リマインド（担当後2日後期限）',
-          dueDate: '2026-12-03',
-          completed: false,
-          source: 'thankyou_reminder',
-          bookingId: 'bk-101',
-        },
-        {
-          id: 'task-2',
-          title: '12/3 海洋講習用 レンタル器材（BCD・ドライ）点検',
-          dueDate: '2026-12-03',
-          completed: false,
-          source: 'gcal',
-          bookingId: null,
-        },
-        {
-          id: 'task-3',
-          title: '週末ツアー分のタンク本数・送迎時間確認',
-          dueDate: '2026-12-04',
-          completed: true,
-          source: 'gcal',
-          bookingId: null,
-        },
-      ],
-      bookings: [
-        {
-          id: 'bk-101',
-          date: '2026-12-01',
-          time: '08:30',
-          name: '佐藤 健太',
-          age: '34',
-          gender: '男性',
-          area: '神奈川県横浜市',
-          contact: 'sato.kenta@example.com',
-          shop: '伊豆店 / ファンダイブ',
-          height: '172',
-          weight: '70',
-          shoe: '26.5',
-          vision: '裸眼',
-          driveUrl: 'https://drive.google.com/example1',
-          photoUrl: 'https://photos.app.goo.gl/example1',
-          notes: 'ドライスーツSP経験あり。前回2026年7月担当（リピート顧客）。',
-          syncedToGcal: true,
-          gear: createDefaultGearState({
-            bcd: true,
-            regulator: true,
-            drysuit: true,
-            maskSnorkel: true,
-            fins: true,
-            gloves: true,
-            boots: true,
-            hood: true,
-            meshBag: true,
-            ankleWeights: true,
-          }),
-        },
-        {
-          id: 'bk-102',
-          date: '2026-12-03',
-          time: '09:00',
-          name: '高橋 美咲',
-          age: '27',
-          gender: '女性',
-          area: '東京都世田谷区',
-          contact: 'misaki.t@example.com',
-          shop: '伊豆店 / ライセンス講習海洋',
-          height: '158',
-          weight: '69',
-          shoe: '22.0',
-          vision: '-2.5',
-          driveUrl: 'https://drive.google.com/example2',
-          photoUrl: 'https://photos.app.goo.gl/example2',
-          notes: 'OWD海洋実習1日目。耳抜きゆっくりめ。',
-          syncedToGcal: false,
-          gear: createDefaultGearState({
-            bcd: true,
-            regulator: true,
-            drysuit: true,
-            maskSnorkel: true,
-            fins: true,
-            gloves: true,
-            boots: true,
-            hood: true,
-            meshBag: true,
-            ankleWeights: true,
-            diveComputer: true,
-          }),
-        },
-        {
-          id: 'bk-103',
-          date: '2026-12-03',
-          time: '09:00',
-          name: '鈴木 翔太',
-          age: '31',
-          gender: '男性',
-          area: '静岡県三島市',
-          contact: 'shota.suzuki@example.com',
-          shop: '伊豆店 / ライセンス講習海洋',
-          height: '179',
-          weight: '82',
-          shoe: '29.0',
-          vision: '裸眼',
-          driveUrl: '',
-          photoUrl: '',
-          notes: 'OWD海洋実習バディ。',
-          syncedToGcal: true,
-          gear: createDefaultGearState({
-            bcd: true,
-            regulator: true,
-            drysuit: true,
-            maskSnorkel: true,
-            fins: true,
-            gloves: true,
-            boots: true,
-            hood: true,
-            meshBag: true,
-            ankleWeights: true,
-            diveComputer: true,
-          }),
-        },
-        {
-          id: 'bk-104',
-          date: '2026-12-05',
-          time: '終日',
-          name: '公休',
-          age: '',
-          gender: '',
-          area: '',
-          contact: '',
-          shop: '公休',
-          height: '',
-          weight: '',
-          shoe: '',
-          vision: '',
-          driveUrl: '',
-          photoUrl: '',
-          notes: 'シフト表「松」より取込済み公休',
-          syncedToGcal: true,
-          gear: createDefaultGearState(),
-        },
-        {
-          id: 'bk-105',
-          date: '2026-12-08',
-          time: '08:00',
-          name: '佐藤 健太',
-          age: '34',
-          gender: '男性',
-          area: '神奈川県横浜市',
-          contact: 'sato.kenta@example.com',
-          shop: '湘南・伊豆ツアー / ファンダイブ',
-          height: '172',
-          weight: '70',
-          shoe: '26.5',
-          vision: '裸眼',
-          driveUrl: 'https://drive.google.com/example1',
-          photoUrl: '',
-          notes: 'リピート予約。カメラ派ダイバー。',
-          syncedToGcal: true,
-          gear: createDefaultGearState({
-            bcd: true,
-            regulator: true,
-            drysuit: true,
-          }),
-        },
-      ],
-      thankYouDrafts: [
-        {
-          id: 'ty-1',
-          bookingId: 'bk-105',
-          to: 'sato.kenta@example.com',
-          subject: '【御礼】先日のファンダイブありがとうございました（佐藤 健太様）',
-          body: '佐藤 健太 様\n先日はご参加ありがとうございました！次回も楽しみにしております。',
-          createdAt: '18:20',
-          replyStatus: 'replied',
-          replyText: '写真ありがとうございます！すごく綺麗に撮れていて感動しました。来月のツアーもぜひ予約したいです！',
-          replyCategory: '次回予約・相談意欲',
-        },
-      ],
-      igDrafts: [
-        {
-          id: 'ig-1',
-          date: '2026-12-03',
-          caption: '本日は伊豆店にてライセンス講習海洋を開催🤿✨ 冬の澄んだ青い海で皆さんバッチリ中性浮力をマスターされました！\n\n#スキューバダイビング #伊豆ダイビング #海の思い出',
-          createdAt: '17:45',
-        },
-      ],
-      errorLogs: [],
-    };
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.bookings)) {
-          state = { ...state, ...parsed };
-          state.bookings = state.bookings.map((b) => ({
-            ...b,
-            gear: createDefaultGearState(b.gear || {}),
-          }));
-          if (!Array.isArray(state.gcalTasks)) state.gcalTasks = [];
-          if (!Array.isArray(state.thankYouDrafts)) state.thankYouDrafts = [];
-          if (!Array.isArray(state.igDrafts)) state.igDrafts = [];
-          if (!Array.isArray(state.errorLogs)) state.errorLogs = [];
-        }
-      } catch (err) {
-        reportErrorToEmail('loadState', err, { sendRemote: false });
-      }
-    }
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (err) {
-        reportErrorToEmail('saveState', err, { sendRemote: false });
-      }
-    }
-
-    function reportErrorToEmail(context, err, { sendRemote = true } = {}) {
-      const email = $('errorNotifyEmail') ? $('errorNotifyEmail').value.trim() : 'papalagimatsuda.m@gmail.com';
-      const msg = err instanceof Error ? err.message : String(err);
-      const entry = {
-        time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        to: email || '未設定',
-        context,
-        message: msg,
-      };
-      if (!state.errorLogs) state.errorLogs = [];
-      state.errorLogs.unshift(entry);
-      if (state.errorLogs.length > 20) state.errorLogs.pop();
-      renderErrorLogs();
-
-      if (sendRemote && window.DivingGasClient) {
-        window.DivingGasClient.notifyError(context, msg, 'app_error').then((res) => {
-          if (res && res.ok) {
-            showToast('GAS通知メール送信完了', `通知先へ「${context}」を送信しました。`, 'error');
-          } else {
-            showToast('エラー記録（ローカル）', `${context}: ${msg}`, 'error');
-          }
-        });
-      } else {
-        showToast('エラー検知', `${context}: ${msg}`, 'error');
-      }
-    }
-
-    window.onerror = function (message, source, lineno) {
-      reportErrorToEmail(`window.onerror (${lineno}行目)`, message);
-      return false;
-    };
-
-    window.addEventListener('unhandledrejection', (event) => {
-      reportErrorToEmail('unhandledrejection', event.reason);
-    });
-
-    function renderErrorLogs() {
-      const box = $('errorLogList');
-      if (!box) return;
-      if (!state.errorLogs || !state.errorLogs.length) {
-        box.innerHTML = `<div class="text-slate-400 py-2">現在エラー検知履歴はありません（正常稼働中）</div>`;
-        return;
-      }
-      box.innerHTML = state.errorLogs
-        .map(
-          (log) => `
-          <div class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-900">
-            <div class="font-bold">[${escapeHtml(log.time)}] 通知先: ${escapeHtml(log.to)}</div>
-            <div class="truncate">${escapeHtml(log.context)}: ${escapeHtml(log.message)}</div>
-          </div>
-        `
-        )
-        .join('');
-    }
-
-    function isHolidayBooking(b) {
-      if (!b) return false;
-      const text = `${b.name || ''} ${b.shop || ''} ${b.notes || ''}`;
-      return text.includes('公休');
-    }
-
-    function isCustomerBooking(b) {
-      if (!b) return false;
-      if (isHolidayBooking(b)) return false;
-      if (b.isReminder) return false;
-      const name = String(b.name || '').trim();
-      if (!name || name === 'シフト' || name === '休み') return false;
-      return true;
-    }
-
-    function getRepeatBookingIds(bookings) {
-      const counts = new Map();
-      for (const b of bookings) {
-        if (!isCustomerBooking(b)) continue;
-        const key = `${(b.name || '').trim()}_${(b.contact || '').trim()}`;
-        counts.set(key, (counts.get(key) || 0) + 1);
-      }
-      const repeatSet = new Set();
-      for (const b of bookings) {
-        if (!isCustomerBooking(b)) continue;
-        const key = `${(b.name || '').trim()}_${(b.contact || '').trim()}`;
-        if ((counts.get(key) || 0) >= 2 || (b.notes && b.notes.includes('リピート'))) {
-          repeatSet.add(b.id);
-        }
-      }
-      return repeatSet;
-    }
-
-    // =========================================================
-    // 器材サイズ判定＆日別必要数集計ロジック
-    // =========================================================
-    function determineBcdSize(gender, height, weight) {
-      const h = parseFloat(height);
-      const w = parseFloat(weight);
-      if (isNaN(h) && isNaN(w)) return { size: 'サイズ要確認', weightExceeded: false };
-
-      const isMale = gender === '男性';
-      let heightSize = 'M';
-      let weightSize = 'M';
-      let weightExceeded = false;
-
-      if (!isMale) {
-        if (h <= 155) heightSize = 'XXS';
-        else if (h <= 160) heightSize = 'XS';
-        else if (h <= 170) heightSize = 'S';
-        else if (h <= 180) heightSize = 'M';
-        else heightSize = 'L';
-
-        if (!isNaN(w)) {
-          if (w <= 55) weightSize = 'XXS';
-          else if (w <= 60) weightSize = 'XS';
-          else if (w <= 65) weightSize = 'S';
-          else if (w <= 75) weightSize = 'M';
-          else weightSize = 'L';
-
-          const maxExpectedWeight =
-            heightSize === 'XXS' ? 55 : heightSize === 'XS' ? 60 : heightSize === 'S' ? 65 : heightSize === 'M' ? 75 : 90;
-          if (w - maxExpectedWeight >= 10) {
-            weightExceeded = true;
-          }
-        }
-      } else {
-        if (h <= 155) heightSize = 'XXS';
-        else if (h <= 169) heightSize = 'S';
-        else if (h <= 175) heightSize = 'M';
-        else heightSize = 'L';
-
-        if (!isNaN(w)) {
-          if (w <= 55) weightSize = 'XXS';
-          else if (w <= 56) weightSize = 'XS';
-          else if (w <= 65) weightSize = 'S';
-          else if (w <= 75) weightSize = 'M';
-          else weightSize = 'L';
-
-          const maxExpectedWeight =
-            heightSize === 'XXS' ? 55 : heightSize === 'XS' ? 56 : heightSize === 'S' ? 65 : heightSize === 'M' ? 75 : 100;
-          if (w - maxExpectedWeight >= 10) {
-            weightExceeded = true;
-          }
-        }
-      }
-
-      const rank = { XXS: 1, XS: 2, S: 3, M: 4, L: 5 };
-      if (!isNaN(w) && (weightExceeded || rank[weightSize] > rank[heightSize])) {
-        return { size: weightSize, weightExceeded };
-      }
-      return { size: heightSize, weightExceeded };
-    }
-
-    function determineFinSize(shoe) {
-      const s = parseFloat(shoe);
-      if (isNaN(s)) return { size: 'サイズ要確認', extreme: false };
-      let size = 'M';
-      if (s <= 24) size = 'S';
-      else if (s <= 26) size = 'M';
-      else if (s <= 28) size = 'L';
-      else size = 'XL';
-      const extreme = s <= 22 || s >= 29;
-      return { size, extreme };
-    }
-
-    function determineBootSize(shoe) {
-      const s = parseFloat(shoe);
-      if (isNaN(s)) return 'サイズ要確認';
-      return `${Math.round(s)}cm`;
-    }
-
-    function determineGloveSize(gender, height, weight) {
-      const h = parseFloat(height);
-      const w = parseFloat(weight);
-      if (isNaN(h) && isNaN(w)) return 'サイズ要確認';
-
-      const evalFemale = () => {
-        if ((!isNaN(h) && h <= 160 && (isNaN(w) || w <= 55)) || (!isNaN(w) && w <= 55)) return 'XS';
-        if ((!isNaN(h) && h <= 165 && (isNaN(w) || w <= 65)) || (!isNaN(w) && w <= 65)) return 'S';
-        if ((!isNaN(h) && h <= 175 && (isNaN(w) || w <= 75)) || (!isNaN(w) && w <= 75)) return 'M';
-        return 'L';
-      };
-
-      if (gender !== '男性') {
-        return evalFemale();
-      }
-
-      if ((!isNaN(h) && h < 160) || (!isNaN(w) && w < 55)) {
-        return evalFemale();
-      }
-      if ((!isNaN(h) && h <= 170) && (isNaN(w) || w <= 65)) return 'S';
-      if ((!isNaN(h) && h <= 177) && (isNaN(w) || w <= 77)) return 'M';
-      return 'L';
-    }
-
-    function determineHoodSize(height) {
-      const h = parseFloat(height);
-      if (isNaN(h)) return 'サイズ要確認';
-      if (h < 160) return 'S';
-      if (h < 170) return 'M';
-      return 'L';
-    }
-
-    function getBookingGearEvaluation(booking) {
-      const gear = createDefaultGearState(booking.gear || {});
-      const checkedKeys = GEAR_ITEMS.filter((i) => gear[i.key]).map((i) => i.key);
-      const bcdEval = gear.bcd ? determineBcdSize(booking.gender, booking.height, booking.weight) : { size: null, weightExceeded: false };
-      const finEval = gear.fins ? determineFinSize(booking.shoe) : { size: null, extreme: false };
-      const bootSize = gear.boots ? determineBootSize(booking.shoe) : null;
-      const gloveSize = gear.gloves ? determineGloveSize(booking.gender, booking.height, booking.weight) : null;
-      const hoodSize = gear.hood ? determineHoodSize(booking.height) : null;
-      const isOceanLicense = `${booking.shop || ''} ${booking.notes || ''}`.includes('ライセンス講習海洋');
-      const needsDiveComputer = Boolean(gear.diveComputer && isOceanLicense);
-      const needsAnkleWeights = Boolean(gear.ankleWeights || gear.drysuit);
-
-      const alerts = [];
-      if (bcdEval.weightExceeded) alerts.push(`BCD体重超過優先(${bcdEval.size})`);
-      if (finEval.extreme) alerts.push(`フィン極端サイズ(${booking.shoe}cm→${finEval.size})`);
-
-      return {
-        gear,
-        checkedCount: checkedKeys.length,
-        hasAnyGear: checkedKeys.length > 0,
-        bcdEval,
-        finEval,
-        bootSize,
-        gloveSize,
-        hoodSize,
-        needsDiveComputer,
-        needsAnkleWeights,
-        needsWarningHighlight: alerts.length > 0,
-        alerts,
-      };
-    }
-
-    function renderDailyGearSummary() {
-      const container = $('dailyGearSummaryContainer');
-      const dateLabel = $('gearSummaryDateLabel');
-      const countLabel = $('gearParticipantCountLabel');
-      if (!container) return;
-
-      const targetDate = state.selectedDate;
-      if (dateLabel) dateLabel.textContent = targetDate;
-
-      const dayCustomers = (state.bookings || []).filter(
-        (b) => b.date === targetDate && isCustomerBooking(b)
-      );
-      if (countLabel) countLabel.textContent = `対象顧客: ${dayCustomers.length}名`;
-
-      if (!dayCustomers.length) {
-        container.innerHTML = `<div class="col-span-full text-[11px] text-slate-500 py-2">選択日の参加顧客はまだ登録されていません。</div>`;
-        return;
-      }
-
-      const counts = {
-        bcd: {},
-        regulator: 0,
-        wetsuit: 0,
-        drysuit: 0,
-        maskSnorkel: 0,
-        fins: {},
-        gloves: {},
-        boots: {},
-        hood: {},
-        meshBag: 0,
-        ankleWeights: 0,
-        diveComputer: 0,
-      };
-      const warningNotes = [];
-
-      for (const c of dayCustomers) {
-        const ev = getBookingGearEvaluation(c);
-        if (ev.gear.bcd) {
-          counts.bcd[ev.bcdEval.size] = (counts.bcd[ev.bcdEval.size] || 0) + 1;
-        }
-        if (ev.gear.regulator) counts.regulator++;
-        if (ev.gear.wetsuit) counts.wetsuit++;
-        if (ev.gear.drysuit) counts.drysuit++;
-        if (ev.gear.maskSnorkel) counts.maskSnorkel++;
-        if (ev.gear.fins) {
-          counts.fins[ev.finEval.size] = (counts.fins[ev.finEval.size] || 0) + 1;
-        }
-        if (ev.gear.gloves) {
-          counts.gloves[ev.gloveSize] = (counts.gloves[ev.gloveSize] || 0) + 1;
-        }
-        if (ev.gear.boots) {
-          counts.boots[ev.bootSize] = (counts.boots[ev.bootSize] || 0) + 1;
-        }
-        if (ev.gear.hood) {
-          counts.hood[ev.hoodSize] = (counts.hood[ev.hoodSize] || 0) + 1;
-        }
-        if (ev.gear.meshBag) counts.meshBag++;
-        if (ev.needsAnkleWeights) counts.ankleWeights++;
-        if (ev.needsDiveComputer) counts.diveComputer++;
-
-        if (ev.alerts.length) {
-          warningNotes.push(`${c.name}様: ${ev.alerts.join(' / ')}`);
-        }
-      }
-
-      const formatMap = (obj) => {
-        const entries = Object.entries(obj);
-        if (!entries.length) return '0';
-        return entries.map(([k, v]) => `${k}×${v}`).join(' / ');
-      };
-
-      const cards = [
-        { title: 'BCD（身長・体重判定）', value: formatMap(counts.bcd) },
-        { title: 'レギュレーター', value: `${counts.regulator} 個` },
-        { title: 'ウェット / ドライ', value: `ウェット ${counts.wetsuit} / ドライ ${counts.drysuit}` },
-        { title: 'マスクスノーケル', value: `${counts.maskSnorkel} 個` },
-        { title: 'フィン（足サイズ判定）', value: formatMap(counts.fins) },
-        { title: 'グローブ（身長・体重）', value: formatMap(counts.gloves) },
-        { title: 'ブーツ（四捨五入cm）', value: formatMap(counts.boots) },
-        { title: 'フード（身長判定）', value: formatMap(counts.hood) },
-        { title: 'メッシュ / アンクル / DC', value: `メッシュ ${counts.meshBag} / アンクル ${counts.ankleWeights} / DC ${counts.diveComputer}` },
-      ];
-
-      let html = cards
-        .map(
-          (card) => `
-          <div class="rounded-xl border border-indigo-100 bg-white px-2.5 py-2">
-            <div class="text-[10px] font-semibold text-slate-500">${escapeHtml(card.title)}</div>
-            <div class="text-xs font-bold text-slate-900 mt-0.5">${escapeHtml(card.value)}</div>
-          </div>
-        `
-        )
-        .join('');
-
-      if (warningNotes.length) {
-        html += `
-          <div class="col-span-full rounded-xl border-2 border-orange-400 bg-orange-50 px-3 py-2 text-[11px] font-bold text-orange-900">
-            ⚠ 要注意ハイライト: ${escapeHtml(warningNotes.join(' ｜ '))}
-          </div>
-        `;
-      }
-
-      container.innerHTML = html;
-    }
-
-    function updateSelectedCustomerGearPreview() {
-      const box = $('selectedCustomerGearPreview');
-      if (!box) return;
-      const mockBooking = {
-        gender: $('custGender').value,
-        height: $('custHeight').value,
-        weight: $('custWeight').value,
-        shoe: $('custShoe').value,
-        shop: $('custShop').value,
-        notes: $('custNotes').value,
-        gear: readGearCheckboxesFromForm(),
-      };
-      const ev = getBookingGearEvaluation(mockBooking);
-      const details = [];
-      if (ev.gear.bcd) details.push(`BCD:${ev.bcdEval.size}${ev.bcdEval.weightExceeded ? '(体重超過優先⚠)' : ''}`);
-      if (ev.gear.fins) details.push(`フィン:${ev.finEval.size}${ev.finEval.extreme ? '(極端サイズ⚠)' : ''}`);
-      if (ev.gear.boots) details.push(`ブーツ:${ev.bootSize}`);
-      if (ev.gear.gloves) details.push(`グローブ:${ev.gloveSize}`);
-      if (ev.gear.hood) details.push(`フード:${ev.hoodSize}`);
-      if (ev.needsAnkleWeights) details.push('アンクルウェイト:必要');
-      if (ev.gear.diveComputer) {
-        details.push(ev.needsDiveComputer ? 'ダイブコンピュータ:必要(海洋講習)' : 'ダイブコンピュータ:対象外(海洋講習以外)');
-      }
-      box.textContent = details.length
-        ? `自動判定サイズプレビュー： ${details.join(' ／ ')}`
-        : '自動判定サイズプレビュー： 身長・体重・足のサイズとレンタル項目をチェックするとここに表示されます。';
-    }
-
-    // =========================================================
-    // お礼メール2日後未作成リマインド ＆ Googleカレンダータスク
-    // =========================================================
-    function hasThankYouDraftForBooking(booking) {
-      if (!booking) return false;
-      const drafts = state.thankYouDrafts || [];
-      return drafts.some(
-        (d) =>
-          d.bookingId === booking.id ||
-          (d.to && booking.contact && d.to === booking.contact) ||
-          (d.subject && booking.name && d.subject.includes(booking.name))
-      );
-    }
-
-    function getOverdueOrDueThankYouReminders() {
-      const todayStr = getTodayDateStr();
-      return (state.bookings || [])
-        .filter((b) => isCustomerBooking(b) && !hasThankYouDraftForBooking(b))
-        .map((b) => {
-          const deadlineDate = addDaysToDateStr(b.date, 2);
-          return {
-            booking: b,
-            deadlineDate,
-            isPastOrDue: deadlineDate <= todayStr,
-            alreadyScheduled:
-              (state.bookings || []).some((item) => item.reminderForBookingId === b.id) ||
-              (state.gcalTasks || []).some((t) => t.bookingId === b.id && t.source === 'thankyou_reminder'),
-          };
-        })
-        .filter((item) => item.isPastOrDue);
-    }
-
-    async function scheduleThankYouReminderToGcal(bookingId) {
-      const target = (state.bookings || []).find((b) => b.id === bookingId);
-      if (!target) return;
-      const deadlineDate = addDaysToDateStr(target.date, 2);
-      const reminderTitle = `【お礼メールリマインド】${target.name} 様（担当日:${target.date}）`;
-      const notes = `担当日（${target.date}）から2日後までにお礼メールが未作成のため、Googleカレンダーリマインドとして登録されました。`;
-
-      const existingEvent = (state.bookings || []).find((b) => b.reminderForBookingId === target.id);
-      if (!existingEvent) {
-        state.bookings.push({
-          id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          date: deadlineDate,
-          time: '09:00',
-          name: reminderTitle,
-          age: '',
-          gender: '',
-          area: '',
-          contact: target.contact || '',
-          shop: 'GCalリマインド',
-          height: '',
-          weight: '',
-          shoe: '',
-          vision: '',
-          driveUrl: '',
-          photoUrl: '',
-          notes,
-          syncedToGcal: true,
-          isReminder: true,
-          reminderForBookingId: target.id,
-          gear: createDefaultGearState(),
-        });
-      }
-
-      const existingTask = (state.gcalTasks || []).find(
-        (t) => t.bookingId === target.id && t.source === 'thankyou_reminder'
-      );
-      if (!existingTask) {
-        if (!state.gcalTasks) state.gcalTasks = [];
-        state.gcalTasks.unshift({
-          id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: `${target.name} 様 お礼メール作成リマインド（担当後2日後期限）`,
-          dueDate: deadlineDate,
-          completed: false,
-          source: 'thankyou_reminder',
-          bookingId: target.id,
-        });
-      }
-
-      saveState();
-      renderAll();
-
-      const { startIso, endIso } = buildStartEndIso(deadlineDate, '09:00');
-      const gasRes = await window.DivingGasClient?.send(
-        'create_gcal_event',
-        {
-          title: reminderTitle,
-          startIso,
-          endIso,
-          description: notes,
-        },
-        { silent: true }
-      );
-
-      showToast(
-        'リマインド登録完了',
-        gasRes && gasRes.ok
-          ? `${target.name} 様のリマインドを ${deadlineDate} 09:00 のGoogleカレンダーにも反映しました。`
-          : `${target.name} 様のリマインドを ${deadlineDate} 09:00 に登録しました（GAS未設定時は画面反映）。`
-      );
-    }
-
-    function autoRegisterMissingThankYouReminders() {
-      const dueList = getOverdueOrDueThankYouReminders().filter((item) => !item.alreadyScheduled);
-      if (!dueList.length) return 0;
-      for (const item of dueList) {
-        const target = item.booking;
-        const deadlineDate = item.deadlineDate;
-        state.bookings.push({
-          id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          date: deadlineDate,
-          time: '09:00',
-          name: `【お礼メールリマインド】${target.name} 様（担当日:${target.date}）`,
-          age: '',
-          gender: '',
-          area: '',
-          contact: target.contact || '',
-          shop: 'GCalリマインド',
-          height: '',
-          weight: '',
-          shoe: '',
-          vision: '',
-          driveUrl: '',
-          photoUrl: '',
-          notes: `担当日（${target.date}）から2日後までにお礼メールが未作成のため、Googleカレンダーリマインドとして自動登録されました。`,
-          syncedToGcal: true,
-          isReminder: true,
-          reminderForBookingId: target.id,
-          gear: createDefaultGearState(),
-        });
-        if (!state.gcalTasks) state.gcalTasks = [];
-        state.gcalTasks.unshift({
-          id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: `${target.name} 様 お礼メール作成リマインド（担当後2日後期限）`,
-          dueDate: deadlineDate,
-          completed: false,
-          source: 'thankyou_reminder',
-          bookingId: target.id,
-        });
-      }
-      saveState();
-      return dueList.length;
-    }
-
-    function renderThankYouReminderBanner() {
-      const banner = $('thankYouReminderBanner');
-      if (!banner) return;
-      const dueItems = getOverdueOrDueThankYouReminders();
-      if (!dueItems.length) {
-        banner.classList.add('hidden');
-        banner.innerHTML = '';
-        return;
-      }
-
-      banner.classList.remove('hidden');
-      banner.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-700 text-white">🔔 お礼メール2日後リマインド</span>
-            <span class="text-xs font-bold text-teal-950">担当後2日後までにお礼メール未作成の顧客が ${dueItems.length} 件あります</span>
-          </div>
-          <button
-            id="registerAllThankYouRemindersBtn"
-            type="button"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-teal-600 hover:bg-teal-700 text-white transition cursor-pointer"
-          >
-            未登録分をすべてGCalへリマインド登録
-          </button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          ${dueItems
-            .map(
-              ({ booking, deadlineDate, alreadyScheduled }) => `
-              <div class="rounded-xl border border-teal-200 bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                <div class="text-xs">
-                  <div class="font-bold text-slate-900">${escapeHtml(booking.name)} 様 <span class="font-normal text-slate-500">（担当日: ${escapeHtml(booking.date)}）</span></div>
-                  <div class="text-[11px] text-teal-800">作成期限: ${escapeHtml(deadlineDate)} ／ ${alreadyScheduled ? '✅ GCalリマインド登録済' : '⚠ 未登録'}</div>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-jump-thankyou-booking="${escapeHtml(booking.id)}"
-                    class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
-                  >
-                    お礼メール作成へ
-                  </button>
-                  <button
-                    type="button"
-                    data-gcal-remind-booking="${escapeHtml(booking.id)}"
-                    class="px-2 py-1 rounded-lg text-[11px] font-semibold ${alreadyScheduled ? 'bg-slate-100 text-slate-600' : 'bg-teal-100 hover:bg-teal-200 text-teal-900'} transition cursor-pointer"
-                  >
-                    ${alreadyScheduled ? '再通知' : 'GCalリマインド'}
-                  </button>
-                </div>
-              </div>
-            `
-            )
-            .join('')}
-        </div>
-      `;
-
-      const regAllBtn = $('registerAllThankYouRemindersBtn');
-      if (regAllBtn) {
-        regAllBtn.addEventListener('click', () => {
-          const added = autoRegisterMissingThankYouReminders();
-          renderAll();
-          showToast(
-            'GCalリマインド一括登録完了',
-            added > 0
-              ? `${added}件の未作成お礼メールリマインドをカレンダー＆タスクへ登録しました。`
-              : '対象顧客はすべてリマインド登録済みです。'
-          );
-        });
-      }
-
-      banner.querySelectorAll('[data-jump-thankyou-booking]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.jumpThankyouBooking;
-          selectBookingForEdit(id);
-          const draftBtn = $('createThankYouDraftBtn');
-          if (draftBtn) draftBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
-      });
-
-      banner.querySelectorAll('[data-gcal-remind-booking]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          scheduleThankYouReminderToGcal(btn.dataset.gcalRemindBooking);
-        });
-      });
-    }
-
-    function renderGcalTasks() {
-      const listEl = $('gcalTaskList');
-      const badgeEl = $('gcalTaskPendingBadge');
-      if (!listEl) return;
-
-      const tasks = (state.gcalTasks || []).slice().sort((a, b) => {
-        if (a.completed !== b.completed) return a.completed ? 1 : -1;
-        return (a.dueDate || '').localeCompare(b.dueDate || '');
-      });
-
-      const pendingCount = tasks.filter((t) => !t.completed).length;
-      if (badgeEl) badgeEl.textContent = `未完了 ${pendingCount}件`;
-
-      if (!tasks.length) {
-        listEl.innerHTML = `<div class="text-[11px] text-teal-800/70 text-center py-3">Googleカレンダーのタスクはありません。</div>`;
-        return;
-      }
-
-      listEl.innerHTML = tasks
-        .map(
-          (task) => `
-          <div class="rounded-xl border ${task.completed ? 'border-slate-200 bg-white/60 opacity-70' : 'border-teal-200 bg-white'} px-2.5 py-1.5 flex items-center justify-between gap-2">
-            <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
-              <input
-                type="checkbox"
-                data-toggle-gcal-task="${escapeHtml(task.id)}"
-                ${task.completed ? 'checked' : ''}
-                class="mt-0.5 rounded border-teal-400 text-teal-600 focus:ring-teal-500 cursor-pointer"
-              />
-              <div class="min-w-0 flex-1">
-                <div class="text-xs font-semibold ${task.completed ? 'line-through text-slate-400' : 'text-slate-800'} truncate" title="${escapeHtml(task.title)}">
-                  ${escapeHtml(task.title)}
-                </div>
-                <div class="flex items-center gap-1.5 text-[10px] text-slate-500">
-                  <span>期限: ${escapeHtml(task.dueDate || '未設定')}</span>
-                  ${
-                    task.source === 'thankyou_reminder'
-                      ? `<span class="px-1.5 py-0.2 rounded bg-teal-100 text-teal-800 font-bold">お礼リマインド</span>`
-                      : `<span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">GCalタスク</span>`
-                  }
-                </div>
-              </div>
-            </label>
-            <button
-              type="button"
-              data-delete-gcal-task="${escapeHtml(task.id)}"
-              class="text-[11px] text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
-              title="タスクを削除"
-            >
-              ✕
-            </button>
-          </div>
-        `
-        )
-        .join('');
-
-      listEl.querySelectorAll('[data-toggle-gcal-task]').forEach((cb) => {
-        cb.addEventListener('change', () => {
-          const id = cb.dataset.toggleGcalTask;
-          const target = (state.gcalTasks || []).find((t) => t.id === id);
-          if (target) {
-            target.completed = cb.checked;
-            saveState();
-            renderGcalTasks();
-            renderCalendar();
-          }
-        });
-      });
-
-      listEl.querySelectorAll('[data-delete-gcal-task]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.deleteGcalTask;
-          state.gcalTasks = (state.gcalTasks || []).filter((t) => t.id !== id);
-          saveState();
-          renderGcalTasks();
-          renderCalendar();
-        });
-      });
-    }
-
-    function addGcalTaskFromInput() {
-      const titleInput = $('newGcalTaskTitle');
-      const dateInput = $('newGcalTaskDate');
-      const title = titleInput ? titleInput.value.trim() : '';
-      const dueDate = dateInput && dateInput.value ? dateInput.value : state.selectedDate;
-      if (!title) {
-        showToast('入力確認', 'タスク内容を入力してください。');
-        return;
-      }
-      if (!state.gcalTasks) state.gcalTasks = [];
-      state.gcalTasks.unshift({
-        id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title,
-        dueDate,
-        completed: false,
-        source: 'gcal',
-        bookingId: null,
-      });
-      if (titleInput) titleInput.value = '';
-      saveState();
-      renderGcalTasks();
-      renderCalendar();
-      showToast('Googleカレンダータスク追加', `「${title}」（期限: ${dueDate}）を追加しました。`);
-    }
-
-    function syncGcalTasks() {
-      const autoCount = autoRegisterMissingThankYouReminders();
-      const sampleImported = {
-        id: 'task-gcal-sync-1',
-        title: '【GCal同期】来週予約のお客様へ事前案内メール送付',
-        dueDate: '2026-12-05',
-        completed: false,
-        source: 'gcal',
-        bookingId: null,
-      };
-      if (!state.gcalTasks) state.gcalTasks = [];
-      if (!state.gcalTasks.some((t) => t.id === sampleImported.id)) {
-        state.gcalTasks.push(sampleImported);
-      }
-      saveState();
-      renderAll();
-      showToast(
-        'Googleカレンダータスク同期完了',
-        `Googleカレンダーのタスクを取得し、未作成お礼メールの自動リマインド（新規${autoCount}件）も反映しました。`
-      );
-    }
-
-    // =========================================================
-    // カレンダー描画（月・週・日表示）
-    // =========================================================
-    function setCalendarViewMode(mode) {
-      state.viewMode = mode;
-      document.querySelectorAll('[data-calendar-view]').forEach((btn) => {
-        const active = btn.dataset.calendarView === mode;
-        btn.className = active
-          ? 'px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer bg-indigo-600 text-white'
-          : 'px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer text-slate-600 hover:text-slate-900';
-      });
-      saveState();
-      renderCalendar();
-    }
-
-    function renderCalendar() {
-      const grid = $('calendarGrid');
-      const titleEl = $('calendarTitle');
-      const weekdayRow = $('weekdayHeaderRow');
-      if (!grid || !titleEl) return;
-
-      const { viewMode, viewYear, viewMonth, selectedDate, bookings } = state;
-      const repeatIds = getRepeatBookingIds(bookings);
-      const weekdayNames = ['日', '月', '火', '水', '木', '金', '土'];
-
-      const byDate = new Map();
-      for (const b of bookings) {
-        if (!byDate.has(b.date)) byDate.set(b.date, []);
-        byDate.get(b.date).push(b);
-      }
-
-      const tasksByDate = new Map();
-      for (const t of state.gcalTasks || []) {
-        if (!t.dueDate || t.completed) continue;
-        if (!tasksByDate.has(t.dueDate)) tasksByDate.set(t.dueDate, []);
-        tasksByDate.get(t.dueDate).push(t);
-      }
-
-      if (viewMode === 'day') {
-        const dt = parseDateStr(selectedDate);
-        const dow = weekdayNames[dt.getDay()];
-        titleEl.textContent = `${dt.getFullYear()}年 ${dt.getMonth() + 1}月 ${dt.getDate()}日（${dow}）`;
-        if (weekdayRow) weekdayRow.classList.add('hidden');
-        grid.className = 'grid grid-cols-1 gap-2';
-
-        const dayBookings = (byDate.get(selectedDate) || [])
-          .slice()
-          .sort((a, b) => a.time.localeCompare(b.time));
-        const dayTasks = tasksByDate.get(selectedDate) || [];
-        const hasUnsynced = dayBookings.some((b) => !b.syncedToGcal);
-        const hasHoliday = dayBookings.some(isHolidayBooking);
-        const hasReminderOrTask = dayBookings.some((b) => b.isReminder) || dayTasks.length > 0;
-        const hasGearAlert = dayBookings.some(
-          (b) => isCustomerBooking(b) && getBookingGearEvaluation(b).needsWarningHighlight
-        );
-
-        let boxClass = 'rounded-2xl p-4 space-y-3 transition ';
-        if (hasGearAlert) {
-          boxClass += 'border-2 border-orange-500 bg-orange-50/50 ';
-        } else if (hasUnsynced) {
-          boxClass += 'border-2 border-amber-400 bg-amber-50/40 ';
-        } else if (hasHoliday) {
-          boxClass += 'border-2 border-rose-400 bg-rose-50/30 ';
-        } else if (hasReminderOrTask) {
-          boxClass += 'border-2 border-teal-400 bg-teal-50/30 ';
-        } else {
-          boxClass += 'border border-slate-200 bg-white ';
-        }
-
-        const rowsHtml = dayBookings.length
-          ? dayBookings
-              .map((b) => {
-                const holiday = isHolidayBooking(b);
-                const repeat = repeatIds.has(b.id);
-                const gearEval = isCustomerBooking(b) ? getBookingGearEvaluation(b) : null;
-                let rowStyle = 'border-slate-200 bg-slate-50/80 hover:border-indigo-300';
-                if (holiday) {
-                  rowStyle = 'border-2 border-rose-500 bg-rose-50';
-                } else if (b.isReminder) {
-                  rowStyle = 'border-2 border-teal-500 bg-teal-50/70';
-                } else if (gearEval && gearEval.needsWarningHighlight) {
-                  rowStyle = 'border-2 border-orange-500 bg-orange-50';
-                } else if (repeat) {
-                  rowStyle = 'border-2 border-purple-400 bg-purple-50/60';
-                }
-
-                return `
-                  <button
-                    type="button"
-                    data-edit-booking-id="${escapeHtml(b.id)}"
-                    class="w-full text-left rounded-xl border ${rowStyle} p-3 transition cursor-pointer flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div class="space-y-0.5">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-xs font-bold text-indigo-700">${escapeHtml(b.time)}</span>
-                        <span class="text-sm font-bold text-slate-900">${escapeHtml(b.name)}</span>
-                        ${holiday ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white">公休</span>` : ''}
-                        ${b.isReminder ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-600 text-white">GCalリマインド</span>` : ''}
-                        ${repeat ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-600 text-white">リピート</span>` : ''}
-                        ${!b.syncedToGcal ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">GCal未反映</span>` : ''}
-                      </div>
-                      <div class="text-xs text-slate-600">${escapeHtml(b.shop || '')} ${b.notes ? `／ ${escapeHtml(b.notes)}` : ''}</div>
-                    </div>
-                    ${
-                      gearEval && gearEval.hasAnyGear
-                        ? `<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg ${gearEval.needsWarningHighlight ? 'bg-orange-200 text-orange-950' : 'bg-indigo-100 text-indigo-900'}">🤿 器材${gearEval.checkedCount}点</span>`
-                        : ''
-                    }
-                  </button>
-                `;
-              })
-              .join('')
-          : `<div class="text-xs text-slate-500 py-8 text-center rounded-xl border border-dashed border-slate-200">この日のスケジュールはまだ登録されていません。</div>`;
-
-        const dayTasksHtml = dayTasks.length
-          ? `<div class="rounded-xl border border-teal-200 bg-teal-50/70 p-2.5 space-y-1">
-              <div class="text-[11px] font-bold text-teal-900">☑️ この日のGoogleカレンダータスク（未完了 ${dayTasks.length}件）</div>
-              ${dayTasks.map((t) => `<div class="text-xs text-teal-950">・${escapeHtml(t.title)}</div>`).join('')}
-            </div>`
-          : '';
-
-        grid.innerHTML = `
-          <div class="${boxClass}">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-bold text-slate-900">${escapeHtml(selectedDate)}（${dow}曜日）のタイムライン</span>
-                ${hasUnsynced ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900">GCal未反映あり</span>` : ''}
-              </div>
-              <button
-                type="button"
-                data-add-date="${selectedDate}"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer"
-              >
-                ＋ この日に追加
-              </button>
-            </div>
-            ${dayTasksHtml}
-            <div class="space-y-2">${rowsHtml}</div>
-          </div>
-        `;
-        $('selectedDateLabel').textContent = selectedDate;
-        renderDailyGearSummary();
-        return;
-      }
-
-      if (viewMode === 'week') {
-        const baseDt = parseDateStr(selectedDate);
-        const startOfWeek = new Date(baseDt);
-        startOfWeek.setDate(baseDt.getDate() - baseDt.getDay());
-        const endOfWeek = new Date(startOfWeek);
-        endOfWeek.setDate(startOfWeek.getDate() + 6);
-
-        titleEl.textContent = `${startOfWeek.getFullYear()}年 ${startOfWeek.getMonth() + 1}/${startOfWeek.getDate()} 〜 ${endOfWeek.getMonth() + 1}/${endOfWeek.getDate()}（週間）`;
-        if (weekdayRow) weekdayRow.classList.add('hidden');
-        grid.className = 'grid grid-cols-1 sm:grid-cols-7 gap-2';
-
-        let weekHtml = '';
-        for (let i = 0; i < 7; i++) {
-          const cur = new Date(startOfWeek);
-          cur.setDate(startOfWeek.getDate() + i);
-          const dateStr = formatDateStr(cur.getFullYear(), cur.getMonth(), cur.getDate());
-          const dayBookings = (byDate.get(dateStr) || [])
-            .slice()
-            .sort((a, b) => a.time.localeCompare(b.time));
-          const dayTasks = tasksByDate.get(dateStr) || [];
-          const hasUnsynced = dayBookings.some((b) => !b.syncedToGcal);
-          const hasHoliday = dayBookings.some(isHolidayBooking);
-          const hasReminderOrTask = dayBookings.some((b) => b.isReminder) || dayTasks.length > 0;
-          const hasGearAlert = dayBookings.some(
-            (b) => isCustomerBooking(b) && getBookingGearEvaluation(b).needsWarningHighlight
-          );
-          const isSelected = dateStr === selectedDate;
-
-          let cellClasses = 'min-h-[210px] rounded-xl p-2 flex flex-col justify-between transition ';
-          if (hasGearAlert) {
-            cellClasses += 'border-2 border-orange-500 bg-orange-50/70 ';
-          } else if (hasUnsynced) {
-            cellClasses += 'border-2 border-amber-400 bg-amber-50/60 ';
-          } else if (hasHoliday) {
-            cellClasses += 'border-2 border-rose-300 bg-rose-50/30 ';
-          } else if (hasReminderOrTask) {
-            cellClasses += 'border-2 border-teal-400 bg-teal-50/30 ';
-          } else {
-            cellClasses += 'border border-slate-200 bg-white ';
-          }
-          if (isSelected) {
-            cellClasses += 'ring-2 ring-indigo-500 ';
-          }
-
-          const dowColor = i === 0 ? 'text-rose-600' : i === 6 ? 'text-sky-600' : 'text-slate-700';
-          const chipsHtml = dayBookings
-            .map((b) => {
-              const holiday = isHolidayBooking(b);
-              const repeat = repeatIds.has(b.id);
-              const gearEval = isCustomerBooking(b) ? getBookingGearEvaluation(b) : null;
-              let chipStyle = 'bg-indigo-50 text-indigo-800 border-indigo-200';
-              if (holiday) {
-                chipStyle = 'bg-rose-100 text-rose-800 border-rose-400 font-bold';
-              } else if (b.isReminder) {
-                chipStyle = 'bg-teal-100 text-teal-900 border-teal-500 font-bold';
-              } else if (gearEval && gearEval.needsWarningHighlight) {
-                chipStyle = 'bg-orange-100 text-orange-900 border-orange-500 font-bold';
-              } else if (repeat) {
-                chipStyle = 'bg-purple-100 text-purple-900 border-purple-400 font-semibold';
-              }
-              const gearBadgeText = gearEval && gearEval.hasAnyGear ? ` 🤿${gearEval.checkedCount}` : '';
-              const warnText = gearEval && gearEval.needsWarningHighlight ? ' ⚠' : '';
-              return `
-                <button
-                  type="button"
-                  data-edit-booking-id="${escapeHtml(b.id)}"
-                  class="w-full text-left text-[11px] px-2 py-1 rounded-lg border ${chipStyle} cursor-pointer space-y-0.5"
-                >
-                  <div class="font-bold truncate">${escapeHtml(b.time === '終日' ? '終日' : b.time)}</div>
-                  <div class="truncate">${escapeHtml(b.name)}${gearBadgeText}${warnText}</div>
-                  ${b.shop ? `<div class="text-[9px] opacity-80 truncate">${escapeHtml(b.shop)}</div>` : ''}
-                </button>
-              `;
-            })
-            .join('');
-
-          const taskChipsHtml = dayTasks
-            .map(
-              (t) => `
-              <div class="text-[10px] px-1.5 py-1 rounded-md border border-teal-400 bg-teal-50 text-teal-900 font-semibold truncate" title="タスク: ${escapeHtml(t.title)}">
-                ☑️ ${escapeHtml(t.title)}
-              </div>
-            `
-            )
-            .join('');
-
-          weekHtml += `
-            <div class="${cellClasses}" data-select-date="${dateStr}">
-              <div>
-                <div class="flex items-center justify-between gap-1 border-b border-slate-100 pb-1 mb-1.5">
-                  <button type="button" data-select-date="${dateStr}" class="text-xs font-bold ${dowColor} hover:text-indigo-600 cursor-pointer">
-                    ${cur.getMonth() + 1}/${cur.getDate()}(${weekdayNames[i]})
-                  </button>
-                  <button
-                    type="button"
-                    data-add-date="${dateStr}"
-                    class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-600 text-xs font-bold flex items-center justify-center transition cursor-pointer"
-                    title="${dateStr} に直接入力"
-                  >
-                    ＋
-                  </button>
-                </div>
-                ${hasUnsynced ? `<div class="mb-1"><span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">GCal未反映</span></div>` : ''}
-                <div class="space-y-1.5">
-                  ${chipsHtml}
-                  ${taskChipsHtml}
-                  ${!chipsHtml && !taskChipsHtml ? `<div class="text-[10px] text-slate-400 py-2 text-center">予定なし</div>` : ''}
-                </div>
-              </div>
-            </div>
-          `;
-        }
-
-        grid.innerHTML = weekHtml;
-        $('selectedDateLabel').textContent = selectedDate;
-        renderDailyGearSummary();
-        return;
-      }
-
-      titleEl.textContent = `${viewYear}年 ${viewMonth + 1}月`;
-      if (weekdayRow) weekdayRow.classList.remove('hidden');
-      grid.className = 'grid grid-cols-7 gap-1.5';
-
-      const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
-      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-
-      let html = '';
-      for (let i = 0; i < firstDayOfWeek; i++) {
-        html += `<div class="min-h-[88px] rounded-xl bg-slate-50/60 border border-slate-100"></div>`;
-      }
-
-      for (let day = 1; day <= daysInMonth; day++) {
-        const dateStr = formatDateStr(viewYear, viewMonth, day);
-        const dayBookings = byDate.get(dateStr) || [];
-        const dayTasks = tasksByDate.get(dateStr) || [];
-        const hasUnsynced = dayBookings.some((b) => !b.syncedToGcal);
-        const hasHoliday = dayBookings.some(isHolidayBooking);
-        const hasReminderOrTask = dayBookings.some((b) => b.isReminder) || dayTasks.length > 0;
-        const hasGearAlert = dayBookings.some(
-          (b) => isCustomerBooking(b) && getBookingGearEvaluation(b).needsWarningHighlight
-        );
-        const isSelected = dateStr === selectedDate;
-
-        let cellClasses = 'min-h-[88px] rounded-xl p-1.5 flex flex-col justify-between transition ';
-        if (hasGearAlert) {
-          cellClasses += 'border-2 border-orange-500 bg-orange-50/70 ';
-        } else if (hasUnsynced) {
-          cellClasses += 'border-2 border-amber-400 bg-amber-50/60 ';
-        } else if (hasHoliday) {
-          cellClasses += 'border-2 border-rose-300 bg-rose-50/30 ';
-        } else if (hasReminderOrTask) {
-          cellClasses += 'border-2 border-teal-400 bg-teal-50/30 ';
-        } else {
-          cellClasses += 'border border-slate-200 bg-white ';
-        }
-        if (isSelected) {
-          cellClasses += 'ring-2 ring-indigo-500 ';
-        }
-
-        const chipsHtml = dayBookings
-          .slice(0, 3)
-          .map((b) => {
-            const holiday = isHolidayBooking(b);
-            const repeat = repeatIds.has(b.id);
-            const gearEval = isCustomerBooking(b) ? getBookingGearEvaluation(b) : null;
-            let chipStyle = 'bg-indigo-50 text-indigo-800 border-indigo-200';
-            if (holiday) {
-              chipStyle = 'bg-rose-100 text-rose-800 border-rose-400 font-bold';
-            } else if (b.isReminder) {
-              chipStyle = 'bg-teal-100 text-teal-900 border-teal-500 font-bold';
-            } else if (gearEval && gearEval.needsWarningHighlight) {
-              chipStyle = 'bg-orange-100 text-orange-900 border-orange-500 font-bold';
-            } else if (repeat) {
-              chipStyle = 'bg-purple-100 text-purple-900 border-purple-400 font-semibold';
-            }
-            const gearBadgeText = gearEval && gearEval.hasAnyGear ? ` 🤿${gearEval.checkedCount}` : '';
-            const warnText = gearEval && gearEval.needsWarningHighlight ? ' ⚠' : '';
-            return `
-              <button
-                type="button"
-                data-edit-booking-id="${escapeHtml(b.id)}"
-                class="w-full text-left truncate text-[10px] px-1.5 py-0.5 rounded-md border ${chipStyle} cursor-pointer"
-                title="${escapeHtml(b.time)} ${escapeHtml(b.name)}${gearBadgeText}${warnText}"
-              >
-                ${escapeHtml(b.time === '終日' ? '終日' : b.time.slice(0, 5))} ${escapeHtml(b.name)}${gearBadgeText}${warnText}
-              </button>
-            `;
-          })
-          .join('');
-
-        const taskBadgeHtml = dayTasks.length
-          ? `<div class="text-[9px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-900 border border-teal-300 font-bold truncate" title="${dayTasks.map((t) => escapeHtml(t.title)).join(' / ')}">☑️ タスク${dayTasks.length}件</div>`
-          : '';
-
-        const moreCount = dayBookings.length - 3;
-
-        html += `
-          <div class="${cellClasses}" data-select-date="${dateStr}">
-            <div class="flex items-center justify-between gap-1">
-              <button type="button" data-select-date="${dateStr}" class="text-xs font-bold text-slate-700 hover:text-indigo-600 cursor-pointer">
-                ${day}
-              </button>
-              <div class="flex items-center gap-1">
-                ${hasUnsynced ? `<span class="text-[9px] font-bold px-1 rounded bg-amber-200 text-amber-900">未反映</span>` : ''}
-                <button
-                  type="button"
-                  data-add-date="${dateStr}"
-                  class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-600 text-xs font-bold flex items-center justify-center transition cursor-pointer"
-                  title="${dateStr} に直接入力"
-                >
-                  ＋
-                </button>
-              </div>
-            </div>
-            <div class="space-y-1 mt-1">
-              ${chipsHtml}
-              ${taskBadgeHtml}
-              ${moreCount > 0 ? `<div class="text-[9px] text-slate-500 font-semibold">+${moreCount}件</div>` : ''}
-            </div>
-          </div>
-        `;
-      }
-
-      grid.innerHTML = html;
-      $('selectedDateLabel').textContent = selectedDate;
-      renderDailyGearSummary();
-    }
-
-    // =========================================================
-    // スケジュール・担当顧客一覧の描画＆編集連携
-    // =========================================================
-    function extractPrefecture(area) {
-      if (!area) return '未登録';
-      const match = area.match(/^(北海道|東京都|大阪府|京都府|.{2,3}県)/);
-      return match ? match[1] : area;
-    }
-
-    function getAgeGroupLabel(ageStr) {
-      const n = parseInt(ageStr, 10);
-      if (isNaN(n)) return '年齢未登録';
-      const decade = Math.floor(n / 10) * 10;
-      return `${decade}代`;
-    }
-
-    function renderBookingList() {
-      const container = $('bookingListContainer');
-      const scopeSelect = $('listScopeSelect');
-      const filterBadge = $('activeFilterBadge');
-      const clearBtn = $('clearFilterBtn');
-      if (!container) return;
-
-      const scope = scopeSelect ? scopeSelect.value : 'all';
-      const repeatIds = getRepeatBookingIds(state.bookings);
-
-      let items = (state.bookings || []).slice().sort((a, b) => {
-        if (a.date !== b.date) return a.date.localeCompare(b.date);
-        return (a.time || '').localeCompare(b.time || '');
-      });
-
-      if (scope === 'selectedDate') {
-        items = items.filter((b) => b.date === state.selectedDate);
-      }
-
-      if (state.activeFilter) {
-        const { type, value } = state.activeFilter;
-        if (filterBadge) {
-          filterBadge.classList.remove('hidden');
-          filterBadge.textContent = `絞り込み中: ${value}（該当顧客のみ表示）`;
-        }
-        if (clearBtn) clearBtn.classList.remove('hidden');
-
-        items = items.filter((b) => {
-          if (!isCustomerBooking(b)) return false;
-          if (type === 'gender') return (b.gender || '未登録') === value;
-          if (type === 'shop') return (b.shop || '未設定') === value;
-          if (type === 'area') return extractPrefecture(b.area) === value;
-          if (type === 'age') return getAgeGroupLabel(b.age) === value;
-          return true;
-        });
-      } else {
-        if (filterBadge) filterBadge.classList.add('hidden');
-        if (clearBtn) clearBtn.classList.add('hidden');
-      }
-
-      if (!items.length) {
-        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-6 border border-dashed border-slate-200 rounded-xl">表示対象のスケジュールがありません。</div>`;
-        return;
-      }
-
-      container.innerHTML = items
-        .map((b) => {
-          const holiday = isHolidayBooking(b);
-          const repeat = repeatIds.has(b.id);
-          const isSelected = b.id === state.selectedBookingId;
-          const gearEval = isCustomerBooking(b) ? getBookingGearEvaluation(b) : null;
-
-          let cardClass = 'rounded-xl p-3 transition cursor-pointer border ';
-          if (holiday) {
-            cardClass += 'border-2 border-rose-500 bg-rose-50 ';
-          } else if (b.isReminder) {
-            cardClass += 'border-2 border-teal-500 bg-teal-50/70 ';
-          } else if (gearEval && gearEval.needsWarningHighlight) {
-            cardClass += 'border-2 border-orange-500 bg-orange-50 ';
-          } else if (repeat) {
-            cardClass += 'border-2 border-purple-400 bg-purple-50/60 ';
-          } else {
-            cardClass += 'border-slate-200 bg-white hover:border-indigo-300 ';
-          }
-          if (isSelected) {
-            cardClass += 'ring-2 ring-indigo-500 ';
-          }
-
-          return `
-            <div data-edit-booking-id="${escapeHtml(b.id)}" class="${cardClass}">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[11px] font-bold text-indigo-700">${escapeHtml(b.date)} ${escapeHtml(b.time)}</span>
-                    ${holiday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">公休</span>` : ''}
-                    ${b.isReminder ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-600 text-white">GCalリマインド</span>` : ''}
-                    ${repeat ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-600 text-white">リピート顧客</span>` : ''}
-                    ${!b.syncedToGcal ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">GCal未反映</span>` : ''}
-                  </div>
-                  <div class="text-sm font-bold text-slate-900 mt-0.5">${escapeHtml(b.name)}</div>
-                </div>
-                ${
-                  gearEval && gearEval.hasAnyGear
-                    ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg ${gearEval.needsWarningHighlight ? 'bg-orange-200 text-orange-950' : 'bg-indigo-100 text-indigo-900'}">🤿 ${gearEval.checkedCount}点</span>`
-                    : ''
-                }
-              </div>
-              <div class="text-[11px] text-slate-600 mt-1">
-                ${escapeHtml(b.shop || '')}
-                ${b.age || b.gender || b.area ? ` ／ ${escapeHtml([b.age ? b.age + '歳' : '', b.gender, b.area].filter(Boolean).join('・'))}` : ''}
-              </div>
-              ${
-                gearEval && gearEval.alerts.length
-                  ? `<div class="mt-1 text-[10px] font-bold text-orange-800">⚠ ${escapeHtml(gearEval.alerts.join(' / '))}</div>`
-                  : ''
-              }
-            </div>
-          `;
-        })
-        .join('');
-    }
-
-    function readGearCheckboxesFromForm() {
-      const result = {};
-      for (const item of GEAR_ITEMS) {
-        const el = $(`gear_${item.key}`);
-        result[item.key] = el ? Boolean(el.checked) : false;
-      }
-      return result;
-    }
-
-    function writeGearCheckboxesToForm(gearObj) {
-      const normalized = createDefaultGearState(gearObj || {});
-      for (const item of GEAR_ITEMS) {
-        const el = $(`gear_${item.key}`);
-        if (el) el.checked = Boolean(normalized[item.key]);
-      }
-      updateSelectedCustomerGearPreview();
-    }
-
-    function selectBookingForEdit(bookingId) {
-      const b = (state.bookings || []).find((item) => item.id === bookingId);
-      if (!b) return;
-      state.selectedBookingId = b.id;
-      state.selectedDate = b.date;
-
-      $('editBookingId').value = b.id;
-      $('custDate').value = b.date || '';
-      $('custTime').value = b.time || '';
-      $('custName').value = b.name || '';
-      $('custShop').value = b.shop || '';
-      $('custAge').value = b.age || '';
-      $('custGender').value = b.gender || '';
-      $('custArea').value = b.area || '';
-      $('custContact').value = b.contact || '';
-      $('custHeight').value = b.height || '';
-      $('custWeight').value = b.weight || '';
-      $('custShoe').value = b.shoe || '';
-      $('custVision').value = b.vision || '';
-      $('custDriveUrl').value = b.driveUrl || '';
-      $('custPhotoUrl').value = b.photoUrl || '';
-      $('custNotes').value = b.notes || '';
-      writeGearCheckboxesToForm(b.gear);
-
-      if ($('igBookingSelect')) {
-        $('igBookingSelect').value = b.id;
-      }
-
-      saveState();
-      renderCalendar();
-      renderBookingList();
-    }
-
-    function clearCustomerFormForNew() {
-      state.selectedBookingId = null;
-      $('editBookingId').value = '';
-      $('custDate').value = state.selectedDate;
-      $('custTime').value = '09:00';
-      $('custName').value = '';
-      $('custShop').value = '';
-      $('custAge').value = '';
-      $('custGender').value = '';
-      $('custArea').value = '';
-      $('custContact').value = '';
-      $('custHeight').value = '';
-      $('custWeight').value = '';
-      $('custShoe').value = '';
-      $('custVision').value = '';
-      $('custDriveUrl').value = '';
-      $('custPhotoUrl').value = '';
-      $('custNotes').value = '';
-      writeGearCheckboxesToForm({});
-      showToast('新規入力モード', '新しい顧客または予定を入力して保存してください。');
-    }
-
-    // =========================================================
-    // 顧客自動分類・Instagram下書き・お礼メール＆返信分析・Sheets
-    // =========================================================
-    function renderCustomerClassification() {
-      const grid = $('customerClassificationGrid');
-      if (!grid) return;
-      const customers = (state.bookings || []).filter(isCustomerBooking);
-
-      const tally = (fn) => {
-        const map = new Map();
-        for (const c of customers) {
-          const k = fn(c);
-          map.set(k, (map.get(k) || 0) + 1);
-        }
-        return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-      };
-
-      const sections = [
-        { title: '性別別', type: 'gender', entries: tally((c) => c.gender || '未登録') },
-        { title: '申込店別', type: 'shop', entries: tally((c) => c.shop || '未設定') },
-        { title: '在住地域別', type: 'area', entries: tally((c) => extractPrefecture(c.area)) },
-        { title: '年齢区分別', type: 'age', entries: tally((c) => getAgeGroupLabel(c.age)) },
-      ];
-
-      grid.innerHTML = sections
-        .map(
-          (sec) => `
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
-            <div class="text-xs font-bold text-slate-800">${escapeHtml(sec.title)}</div>
-            <div class="space-y-1">
-              ${
-                sec.entries.length
-                  ? sec.entries
-                      .map(
-                        ([label, count]) => `
-                      <button
-                        type="button"
-                        data-filter-type="${escapeHtml(sec.type)}"
-                        data-filter-value="${escapeHtml(label)}"
-                        class="w-full flex items-center justify-between text-left px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 text-xs transition cursor-pointer"
-                      >
-                        <span class="truncate font-medium text-slate-700">${escapeHtml(label)}</span>
-                        <span class="font-bold text-indigo-700 ml-2">${count}件</span>
-                      </button>
-                    `
-                      )
-                      .join('')
-                  : `<div class="text-[11px] text-slate-400">データなし</div>`
-              }
-            </div>
-          </div>
-        `
-        )
-        .join('');
-
-      grid.querySelectorAll('[data-filter-type]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.activeFilter = {
-            type: btn.dataset.filterType,
-            value: btn.dataset.filterValue,
-          };
-          renderBookingList();
-          showToast('顧客絞り込み適用', `「${btn.dataset.filterValue}」の顧客スケジュールを表示中です。`);
-        });
-      });
-    }
-
-    function renderInstagramDrafts() {
-      const select = $('igBookingSelect');
-      const list = $('igDraftList');
-      if (select) {
-        const customers = (state.bookings || []).filter((b) => !b.isReminder);
-        select.innerHTML = customers
-          .map(
-            (b) =>
-              `<option value="${escapeHtml(b.id)}">${escapeHtml(b.date)} ${escapeHtml(b.name)}（${escapeHtml(b.shop || '予定')}）</option>`
-          )
-          .join('');
-        if (state.selectedBookingId) select.value = state.selectedBookingId;
-      }
-
-      if (!list) return;
-      if (!state.igDrafts || !state.igDrafts.length) {
-        list.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">下書きはまだありません。</div>`;
-        return;
-      }
-
-      list.innerHTML = state.igDrafts
-        .map(
-          (d) => `
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-pink-700">${escapeHtml(d.date)} 作成 (${escapeHtml(d.createdAt)})</span>
-              <button
-                type="button"
-                data-copy-ig-id="${escapeHtml(d.id)}"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-pink-50 text-pink-700 border border-pink-200 transition cursor-pointer"
-              >
-                📋 本文をコピー
-              </button>
-            </div>
-            <div class="text-xs text-slate-700 whitespace-pre-line">${escapeHtml(d.caption)}</div>
-          </div>
-        `
-        )
-        .join('');
-
-      list.querySelectorAll('[data-copy-ig-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const item = (state.igDrafts || []).find((x) => x.id === btn.dataset.copyIgId);
-          if (!item) return;
-          const ta = document.createElement('textarea');
-          ta.value = item.caption;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-          showToast('コピー完了', 'Instagram投稿キャプションをクリップボードにコピーしました。');
-        });
-      });
-    }
-
-    function generateInstagramDraft() {
-      const bookingId = $('igBookingSelect') ? $('igBookingSelect').value : '';
-      const tone = $('igToneSelect') ? $('igToneSelect').value : 'bright';
-      const memo = $('igMemoInput') ? $('igMemoInput').value.trim() : '';
-      const tags = $('igTagsInput') ? $('igTagsInput').value.trim() : '';
-      const target = (state.bookings || []).find((b) => b.id === bookingId);
-
-      const dateStr = target ? target.date : state.selectedDate;
-      const shopStr = target && target.shop ? target.shop : 'ダイビングツアー';
-      let intro = `本日（${dateStr}）は${shopStr}へ行ってまいりました🌊✨`;
-      if (tone === 'license') {
-        intro = `祝・ダイバー誕生🎉 本日（${dateStr}）は${shopStr}にて海洋講習を開催しました！`;
-      } else if (tone === 'calm') {
-        intro = `${dateStr}の海ログ🐠 静かで青く澄んだ水中でゆったりとダイビングを楽しみました。`;
-      }
-
-      const caption = `${intro}\n${memo ? `\n${memo}\n` : '\n'}ご参加いただいた皆さま、素敵な時間をありがとうございました！\n\n${tags}`;
-      if (!state.igDrafts) state.igDrafts = [];
-      state.igDrafts.unshift({
-        id: `ig-${Date.now()}`,
-        date: dateStr,
-        caption,
-        createdAt: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
-      });
-      saveState();
-      renderInstagramDrafts();
-      showToast('Instagram下書き作成完了', '新しい投稿キャプションを下書き一覧に保存しました。');
-    }
-
-    async function createThankYouGmailDraft() {
-      const target = state.bookings.find((b) => b.id === state.selectedBookingId);
-      if (!target) {
-        showToast('顧客未選択', 'お礼メールを作成する顧客を選択してください。');
-        return;
-      }
-      const subject = `【御礼】本日はご参加ありがとうございました（${target.name}様）`;
-      const body = `${target.name} 様\n\n本日は${target.shop || '当店'}のプログラムにご参加いただき、誠にありがとうございました。\n${
-        target.photoUrl ? `お写真データはこちらよりご覧いただけます：\n${target.photoUrl}\n\n` : ''
-      }また海でお会いできる日を楽しみにしております！`;
-
-      if (!state.thankYouDrafts) state.thankYouDrafts = [];
-      state.thankYouDrafts.unshift({
-        id: `ty-${Date.now()}`,
-        bookingId: target.id,
-        to: target.contact || '未登録',
-        subject,
-        body,
-        createdAt: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
-        replyStatus: 'unreplied',
-        replyText: '',
-      });
-
-      for (const task of state.gcalTasks || []) {
-        if (task.bookingId === target.id && task.source === 'thankyou_reminder') {
-          task.completed = true;
-        }
-      }
-
-      saveState();
-      renderAll();
-
-      const emailMatch = String(target.contact || '').match(/[^\s@]+@[^\s@]+\.[^\s@]+/);
-      if (emailMatch && window.DivingGasClient) {
-        const gasRes = await window.DivingGasClient.send(
-          'create_gmail_draft',
-          {
-            to: emailMatch[0],
-            subject,
-            body,
-          },
-          { silent: true }
-        );
-        if (gasRes && gasRes.ok) {
-          showToast('Gmail下書き作成完了', `${target.name} 様（${emailMatch[0]}）のGmail下書きを作成しました。`);
-          return;
-        }
-      }
-
-      showToast(
-        'お礼メール下書き作成',
-        `${target.name} 様宛の下書きをアプリに保存しました（メールアドレス入力＆GAS設定時はGmail下書きにも作成されます）。`
-      );
-    }
-
-    function classifyReplyIntent(text) {
-      if (/予約|次回|また行き|ツアー|ステップアップ/.test(text)) return '次回予約・相談意欲';
-      if (/写真|綺麗|楽し|感動|ありがとう/.test(text)) return '写真・体験満足';
-      if (/質問|持ち物|ライセンス|相談/.test(text)) return '質問・フォロー要望';
-      return '感謝リアクション';
-    }
-
-    function simulateThankYouReply() {
-      if (!state.thankYouDrafts || !state.thankYouDrafts.length) {
-        showToast('対象なし', '先にお礼メール下書きを作成してください。');
-        return;
-      }
-      const targetDraft = state.thankYouDrafts[0];
-      const sampleReply = 'お礼メールとGoogleフォトありがとうございます！すごく楽しかったので、次回は来月のファンダイブも予約したいです！';
-      targetDraft.replyStatus = 'replied';
-      targetDraft.replyText = sampleReply;
-      targetDraft.replyCategory = classifyReplyIntent(sampleReply);
-      saveState();
-      renderAll();
-      showToast('返信受信・自動分析完了', `「${targetDraft.replyCategory}」として分析しアクティブ属性に反映しました。`);
-    }
-
-    function renderThankYouDrafts() {
-      const list = $('thankYouDraftList');
-      if (!list) return;
-      if (!state.thankYouDrafts || !state.thankYouDrafts.length) {
-        list.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">お礼メール下書きはまだ作成されていません。</div>`;
-        return;
-      }
-      list.innerHTML = state.thankYouDrafts
-        .map(
-          (d) => `
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(d.subject)}</span>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                d.replyStatus === 'replied' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-              }">
-                ${d.replyStatus === 'replied' ? `返信あり (${escapeHtml(d.replyCategory || '分析済')})` : '返信待ち'}
-              </span>
-            </div>
-            <div class="text-[11px] text-slate-500">宛先: ${escapeHtml(d.to)} ／ 作成: ${escapeHtml(d.createdAt)}</div>
-            ${
-              d.replyText
-                ? `<div class="mt-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] text-emerald-950">📩 返信内容: ${escapeHtml(d.replyText)}</div>`
-                : ''
-            }
-          </div>
-        `
-        )
-        .join('');
-    }
-
-    function renderReplyAnalytics() {
-      const box = $('replyAnalyticsContainer');
-      if (!box) return;
-      const drafts = state.thankYouDrafts || [];
-      const replied = drafts.filter((d) => d.replyStatus === 'replied');
-      const replyRate = drafts.length ? Math.round((replied.length / drafts.length) * 100) : 0;
-
-      const intentCounts = new Map();
-      const activeCustomers = [];
-      for (const d of replied) {
-        const cat = d.replyCategory || classifyReplyIntent(d.replyText || '');
-        intentCounts.set(cat, (intentCounts.get(cat) || 0) + 1);
-        const cust = (state.bookings || []).find((b) => b.id === d.bookingId || b.contact === d.to);
-        if (cust) activeCustomers.push(cust);
-      }
-
-      const attrSummary = activeCustomers.length
-        ? activeCustomers
-            .map((c) => `${c.name}様（${c.gender || '性別不明'}・${getAgeGroupLabel(c.age)}・${extractPrefecture(c.area)}・${c.shop || '店舗未設定'}）`)
-            .join(' ／ ')
-        : '返信データ蓄積後に自動表示されます';
-
-      box.innerHTML = `
-        <div class="grid grid-cols-3 gap-2">
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-            <div class="text-[10px] text-slate-500">送信・下書き数</div>
-            <div class="text-base font-bold text-slate-900">${drafts.length}件</div>
-          </div>
-          <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5">
-            <div class="text-[10px] text-emerald-700">返信獲得数</div>
-            <div class="text-base font-bold text-emerald-900">${replied.length}件</div>
-          </div>
-          <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-2.5">
-            <div class="text-[10px] text-indigo-700">アクティブ返信率</div>
-            <div class="text-base font-bold text-indigo-900">${replyRate}%</div>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
-          <div class="font-bold text-slate-800">返信内容インテント内訳</div>
-          <div class="flex flex-wrap gap-1.5">
-            ${
-              intentCounts.size
-                ? Array.from(intentCounts.entries())
-                    .map(([k, v]) => `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[11px]">${escapeHtml(k)}: ${v}件</span>`)
-                    .join('')
-                : `<span class="text-[11px] text-slate-400">まだ返信データがありません</span>`
-            }
-          </div>
-          <div class="pt-1 border-t border-slate-100 text-[11px] text-slate-700">
-            <span class="font-bold text-indigo-800">アクティブ顧客属性：</span>${escapeHtml(attrSummary)}
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================
-    // 各種インポート・同期・CSV出力アクション
-    // =========================================================
-    function importDummyExcel() {
-      const sample = {
-        id: `bk-${Date.now()}`,
-        date: '2026-12-10',
-        time: '09:00',
-        name: '中村 優子',
-        age: '32',
-        gender: '女性',
-        area: '千葉県船橋市',
-        contact: 'yuko.nakamura@example.com',
-        shop: '伊豆店 / ファンダイブ',
-        height: '164',
-        weight: '54',
-        shoe: '24.0',
-        vision: '-3.0',
-        driveUrl: 'https://drive.google.com/example-excel',
-        photoUrl: '',
-        notes: '名簿Excelより取込。中性浮力練習希望。',
-        syncedToGcal: false,
-        gear: createDefaultGearState({ bcd: true, regulator: true, drysuit: true, fins: true, boots: true }),
-      };
-      state.bookings.push(sample);
-      saveState();
-      renderAll();
-      showToast('名簿Excel取込完了', `${sample.name} 様（${sample.date}）のデータを名簿＆カレンダーに追加しました。`);
-    }
-
-    function simulateMailExcelAndPdfIngest() {
-      const shiftItems = [
-        {
-          id: `bk-pdf-${Date.now()}-1`,
-          date: '2026-12-12',
-          time: '08:30',
-          name: '伊藤 大輔',
-          age: '38',
-          gender: '男性',
-          area: '埼玉県さいたま市',
-          contact: 'daisuke.ito@example.com',
-          shop: '伊豆店 / ファンダイブ（PDF松）',
-          height: '175',
-          weight: '72',
-          shoe: '27.0',
-          vision: '裸眼',
-          driveUrl: '',
-          photoUrl: '',
-          notes: 'シフトPDF「松」より抽出',
-          syncedToGcal: false,
-          gear: createDefaultGearState({ bcd: true, regulator: true, drysuit: true }),
-        },
-        {
-          id: `bk-pdf-${Date.now()}-2`,
-          date: '2026-12-14',
-          time: '終日',
-          name: '公休',
-          age: '',
-          gender: '',
-          area: '',
-          contact: '',
-          shop: '公休',
-          height: '',
-          weight: '',
-          shoe: '',
-          vision: '',
-          driveUrl: '',
-          photoUrl: '',
-          notes: 'シフトPDF「松」より抽出された公休',
-          syncedToGcal: false,
-          gear: createDefaultGearState(),
-        },
-      ];
-      state.bookings.push(...shiftItems);
-      saveState();
-      renderAll();
-      showToast('PDF「松」シフト取込完了', 'シフト表から担当顧客と「公休（赤枠）」を抽出しました。');
-    }
-
-    function handleCsvFile(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const text = String(reader.result || '');
-          const lines = text.split(/\r?\n/).filter((l) => l.trim());
-          let added = 0;
-          for (let i = 1; i < lines.length; i++) {
-            const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-            if (!cols[0] || !cols[2]) continue;
-            state.bookings.push({
-              id: `bk-csv-${Date.now()}-${i}`,
-              date: cols[0],
-              time: cols[1] || '09:00',
-              name: cols[2],
-              age: cols[3] || '',
-              gender: cols[4] || '',
-              area: cols[5] || '',
-              contact: cols[6] || '',
-              shop: cols[7] || '',
-              height: cols[8] || '',
-              weight: cols[9] || '',
-              shoe: cols[10] || '',
-              vision: cols[11] || '',
-              driveUrl: '',
-              photoUrl: '',
-              notes: 'CSVインポート',
-              syncedToGcal: false,
-              gear: createDefaultGearState(),
-            });
-            added++;
-          }
-          saveState();
-          renderAll();
-          showToast('CSV取込完了', `${added}件のデータを読み込みました。`);
-        } catch (err) {
-          reportErrorToEmail('handleCsvFile', err);
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function pullFromGoogleCalendar() {
-      const incoming = {
-        id: 'bk-gcal-direct-1',
-        date: '2026-12-06',
-        time: '10:00',
-        name: '渡辺 健一（GCal直接入力）',
-        age: '41',
-        gender: '男性',
-        area: '東京都港区',
-        contact: 'watanabe@example.com',
-        shop: '伊豆店 / リフレッシュダイブ',
-        height: '170',
-        weight: '68',
-        shoe: '26.0',
-        vision: '裸眼',
-        driveUrl: '',
-        photoUrl: '',
-        notes: 'Googleカレンダー側で直接入力された予定を同期取込',
-        syncedToGcal: true,
-        gear: createDefaultGearState({ bcd: true, regulator: true, drysuit: true, fins: true }),
-      };
-      if (!state.bookings.some((b) => b.id === incoming.id)) {
-        state.bookings.push(incoming);
-      }
-      saveState();
-      renderAll();
-      showToast('Googleカレンダー双方向同期', 'Googleカレンダーに直接入力された予定をアプリへ取り込みました。');
-    }
-
-    async function syncAllToGoogleCalendar() {
-      const unsynced = state.bookings.filter((b) => !b.syncedToGcal);
-      if (!unsynced.length) {
-        showToast('Googleカレンダー反映完了', 'すべて反映済みです。');
-        return;
-      }
-
-      let remoteSent = 0;
-      for (const b of unsynced) {
-        const { startIso, endIso } = buildStartEndIso(b.date, b.time);
-        const res = await window.DivingGasClient?.send(
-          'create_gcal_event',
-          {
-            title: `${b.name}${b.shop ? `（${b.shop}）` : ''}`,
-            startIso,
-            endIso,
-            description: b.notes || '',
-          },
-          { silent: true }
-        );
-        if (res && res.ok) {
-          remoteSent++;
-        }
-        b.syncedToGcal = true;
-      }
-
-      saveState();
-      renderAll();
-
-      if (remoteSent > 0) {
-        showToast('Googleカレンダー反映完了', `${remoteSent} 件をGoogleカレンダーへ送信し、状態を反映済みに更新しました。`);
-      } else {
-        showToast('状態更新完了', `${unsynced.length} 件を反映済みに更新しました（GAS設定後はGoogleカレンダーへも直接送信されます）。`);
-      }
-    }
-
-    async function syncSchedulesToGasSheet() {
-      const doc = $('sheetDocName').value;
-      const tab = $('sheetTabName').value;
-      const now = new Date().toLocaleTimeString('ja-JP');
-
-      const schedules = state.bookings.map((b) => ({
-        date: b.date,
-        title: `${b.time ? b.time + ' ' : ''}${b.name}`,
-        assignee: b.shop || '',
-        note: b.notes || '',
-      }));
-
-      const gasRes = await window.DivingGasClient?.send('sync_sheets', { schedules }, { silent: true });
-      $('sheetSyncStatus').textContent =
-        gasRes && gasRes.ok
-          ? `最終同期: ${now} ／ GAS経由で「${doc}（${tab}）」へ全${schedules.length}件を反映しました。`
-          : `最終同期: ${now} ／ 「${doc}（${tab}）」へ全${schedules.length}件を記録しました（GAS設定時はシートにも書込）。`;
-      showToast('スケジュール反映', `全${schedules.length}件のスケジュールを処理しました。`);
-    }
-
-    async function syncCustomersToGasSheet() {
-      const doc = $('sheetDocName').value;
-      const customers = (state.bookings || []).filter(isCustomerBooking);
-      const now = new Date().toLocaleTimeString('ja-JP');
-
-      const payloadCustomers = customers.map((c) => ({
-        name: c.name,
-        age: c.age,
-        gender: c.gender,
-        area: c.area,
-        contact: c.contact,
-        height: c.height,
-        weight: c.weight,
-        footSize: c.shoe,
-      }));
-
-      const gasRes = await window.DivingGasClient?.send('sync_sheets', { customers: payloadCustomers }, { silent: true });
-      $('sheetSyncStatus').textContent =
-        gasRes && gasRes.ok
-          ? `最終同期: ${now} ／ GAS経由で「${doc}」へ担当顧客名簿（${customers.length}名）を反映しました。`
-          : `最終同期: ${now} ／ 「${doc}」へ担当顧客名簿（${customers.length}名）を記録しました（GAS設定時はシートにも書込）。`;
-      showToast('担当顧客名簿反映', `担当顧客名簿（${customers.length}名）を処理しました。`);
-    }
-
-    function downloadCustomerRosterCsv() {
-      const customers = (state.bookings || []).filter(isCustomerBooking);
-      const header = ['担当日', '時間', 'お名前', '年齢', '性別', '在住地域', '連絡先', '申込店', '身長', '体重', '足サイズ', '視力', '備考'];
-      const rows = customers.map((c) => [
-        c.date,
-        c.time,
-        c.name,
-        c.age,
-        c.gender,
-        c.area,
-        c.contact,
-        c.shop,
-        c.height,
-        c.weight,
-        c.shoe,
-        c.vision,
-        c.notes,
-      ]);
-      const csv = '\uFEFF' + [header, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `担当顧客名簿_${getTodayDateStr()}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('CSV出力完了', `担当顧客名簿（${customers.length}名）をCSVダウンロードしました。`);
-    }
-
-    function renderAll() {
-      autoRegisterMissingThankYouReminders();
-      renderThankYouReminderBanner();
-      renderGcalTasks();
-      renderCalendar();
-      renderBookingList();
-      renderCustomerClassification();
-      renderThankYouDrafts();
-      renderInstagramDrafts();
-      renderReplyAnalytics();
-      renderErrorLogs();
-    }
-
-    // =========================================================
-    // イベントリスナー初期化
-    // =========================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      loadState();
-      setCalendarViewMode(state.viewMode || 'month');
-      renderAll();
-
-      if (state.selectedBookingId) {
-        selectBookingForEdit(state.selectedBookingId);
-      }
-
-      $('importExcelBtn').addEventListener('click', importDummyExcel);
-      $('ingestMailPdfBtn').addEventListener('click', simulateMailExcelAndPdfIngest);
-      $('csvFileInput').addEventListener('change', handleCsvFile);
-      $('pullFromGcalBtn').addEventListener('click', pullFromGoogleCalendar);
-      $('syncAllGcalBtn').addEventListener('click', syncAllToGoogleCalendar);
-
-      $('addGcalTaskBtn').addEventListener('click', addGcalTaskFromInput);
-      $('syncGcalTasksBtn').addEventListener('click', syncGcalTasks);
-
-      document.querySelectorAll('[data-calendar-view]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          setCalendarViewMode(btn.dataset.calendarView);
-        });
-      });
-
-      $('prevPeriodBtn').addEventListener('click', () => {
-        if (state.viewMode === 'day') {
-          state.selectedDate = addDaysToDateStr(state.selectedDate, -1);
-          const dt = parseDateStr(state.selectedDate);
-          state.viewYear = dt.getFullYear();
-          state.viewMonth = dt.getMonth();
-        } else if (state.viewMode === 'week') {
-          state.selectedDate = addDaysToDateStr(state.selectedDate, -7);
-          const dt = parseDateStr(state.selectedDate);
-          state.viewYear = dt.getFullYear();
-          state.viewMonth = dt.getMonth();
-        } else {
-          state.viewMonth--;
-          if (state.viewMonth < 0) {
-            state.viewMonth = 11;
-            state.viewYear--;
-          }
-        }
-        saveState();
-        renderCalendar();
-      });
-
-      $('nextPeriodBtn').addEventListener('click', () => {
-        if (state.viewMode === 'day') {
-          state.selectedDate = addDaysToDateStr(state.selectedDate, 1);
-          const dt = parseDateStr(state.selectedDate);
-          state.viewYear = dt.getFullYear();
-          state.viewMonth = dt.getMonth();
-        } else if (state.viewMode === 'week') {
-          state.selectedDate = addDaysToDateStr(state.selectedDate, 7);
-          const dt = parseDateStr(state.selectedDate);
-          state.viewYear = dt.getFullYear();
-          state.viewMonth = dt.getMonth();
-        } else {
-          state.viewMonth++;
-          if (state.viewMonth > 11) {
-            state.viewMonth = 0;
-            state.viewYear++;
-          }
-        }
-        saveState();
-        renderCalendar();
-      });
-
-      $('todayPeriodBtn').addEventListener('click', () => {
-        state.viewYear = 2026;
-        state.viewMonth = 11;
-        state.selectedDate = '2026-12-03';
-        saveState();
-        renderAll();
-      });
-
-      let savedNonAllDayTime = '09:00';
-      $('toggleAllDayBtn').addEventListener('click', () => {
-        const timeSelect = $('quickTime');
-        const btn = $('toggleAllDayBtn');
-        if (timeSelect.value !== '終日') {
-          savedNonAllDayTime = timeSelect.value;
-          timeSelect.value = '終日';
-          btn.textContent = '時間選択に戻す';
-          btn.classList.add('bg-indigo-600', 'text-white');
-        } else {
-          timeSelect.value = savedNonAllDayTime || '09:00';
-          btn.textContent = '終日にする';
-          btn.classList.remove('bg-indigo-600', 'text-white');
-        }
-      });
-
-      $('quickAddBtn').addEventListener('click', async () => {
-        const date = $('quickDate').value || state.selectedDate;
-        const time = $('quickTime').value || '09:00';
-        const name = $('quickName').value.trim();
-        const shop = $('quickShop').value.trim();
-        if (!name) {
-          showToast('入力確認', '顧客名または予定名を入力してください。');
-          return;
-        }
-        const newItem = {
-          id: `bk-${Date.now()}`,
-          date,
-          time,
-          name,
-          age: '',
-          gender: '',
-          area: '',
-          contact: '',
-          shop,
-          height: '',
-          weight: '',
-          shoe: '',
-          vision: '',
-          driveUrl: '',
-          photoUrl: '',
-          notes: '',
-          syncedToGcal: false,
-          gear: createDefaultGearState(),
-        };
-        state.bookings.push(newItem);
-        state.selectedDate = date;
-        state.selectedBookingId = newItem.id;
-        $('quickName').value = '';
-        saveState();
-        renderAll();
-        selectBookingForEdit(newItem.id);
-
-        const { startIso, endIso } = buildStartEndIso(date, time);
-        const gasRes = await window.DivingGasClient?.send(
-          'create_gcal_event',
-          {
-            title: `${name}${shop ? `（${shop}）` : ''}`,
-            startIso,
-            endIso,
-            description: shop || '',
-          },
-          { silent: true }
-        );
-
-        if (gasRes && gasRes.ok) {
-          newItem.syncedToGcal = true;
-          saveState();
-          renderCalendar();
-          renderBookingList();
-          showToast('カレンダー＆GCal追加完了', `${date} ${time}「${name}」を追加しGoogleカレンダーにも反映しました。`);
-        } else {
-          showToast('カレンダー追加完了', `${date} ${time}「${name}」を追加しました（GCal未反映ハイライト）。`);
-        }
-      });
-
-      document.body.addEventListener('click', (e) => {
-        const editTarget = e.target.closest('[data-edit-booking-id]');
-        if (editTarget) {
-          selectBookingForEdit(editTarget.dataset.editBookingId);
-          return;
-        }
-        const addDateBtn = e.target.closest('[data-add-date]');
-        if (addDateBtn) {
-          const d = addDateBtn.dataset.addDate;
-          state.selectedDate = d;
-          $('quickDate').value = d;
-          $('quickName').focus();
-          renderCalendar();
-          return;
-        }
-        const selectDateEl = e.target.closest('[data-select-date]');
-        if (selectDateEl) {
-          state.selectedDate = selectDateEl.dataset.selectDate;
-          $('quickDate').value = state.selectedDate;
-          if ($('newGcalTaskDate')) $('newGcalTaskDate').value = state.selectedDate;
-          renderCalendar();
-          renderBookingList();
-        }
-      });
-
-      $('listScopeSelect').addEventListener('change', renderBookingList);
-      $('clearFilterBtn').addEventListener('click', () => {
-        state.activeFilter = null;
-        renderBookingList();
-      });
-
-      $('newCustomerFormBtn').addEventListener('click', clearCustomerFormForNew);
-
-      $('checkFullRentalBtn').addEventListener('click', () => {
-        for (const item of GEAR_ITEMS) {
-          const el = $(`gear_${item.key}`);
-          if (el && item.key !== 'wetsuit') el.checked = true;
-        }
-        updateSelectedCustomerGearPreview();
-      });
-
-      $('uncheckAllGearBtn').addEventListener('click', () => {
-        writeGearCheckboxesToForm({});
-      });
-
-      ['custGender', 'custHeight', 'custWeight', 'custShoe', 'custShop', 'custNotes', ...GEAR_ITEMS.map((i) => `gear_${i.key}`)].forEach(
-        (id) => {
-          const el = $(id);
-          if (el) {
-            el.addEventListener('change', updateSelectedCustomerGearPreview);
-            el.addEventListener('input', updateSelectedCustomerGearPreview);
-          }
-        }
-      );
-
-      $('customerDetailForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const id = $('editBookingId').value;
-        const payload = {
-          date: $('custDate').value,
-          time: $('custTime').value.trim() || '09:00',
-          name: $('custName').value.trim(),
-          shop: $('custShop').value.trim(),
-          age: $('custAge').value.trim(),
-          gender: $('custGender').value,
-          area: $('custArea').value.trim(),
-          contact: $('custContact').value.trim(),
-          height: $('custHeight').value.trim(),
-          weight: $('custWeight').value.trim(),
-          shoe: $('custShoe').value.trim(),
-          vision: $('custVision').value.trim(),
-          driveUrl: $('custDriveUrl').value.trim(),
-          photoUrl: $('custPhotoUrl').value.trim(),
-          notes: $('custNotes').value.trim(),
-          gear: readGearCheckboxesFromForm(),
-          syncedToGcal: false,
-        };
-
-        if (id) {
-          const idx = state.bookings.findIndex((b) => b.id === id);
-          if (idx !== -1) {
-            state.bookings[idx] = { ...state.bookings[idx], ...payload };
-          }
-        } else {
-          const created = { id: `bk-${Date.now()}`, ...payload };
-          state.bookings.push(created);
-          state.selectedBookingId = created.id;
-          $('editBookingId').value = created.id;
-        }
-
-        state.selectedDate = payload.date;
-        saveState();
-        renderAll();
-        showToast('保存完了', `${payload.name} 様の顧客情報・器材レンタル状況を更新しました。`);
-      });
-
-      $('deleteBookingBtn').addEventListener('click', () => {
-        const id = $('editBookingId').value;
-        if (!id) return;
-        state.bookings = state.bookings.filter((b) => b.id !== id);
-        clearCustomerFormForNew();
-        saveState();
-        renderAll();
-        showToast('削除完了', '選択中のスケジュールを削除しました。');
-      });
-
-      $('sendTemplateMailBtn').addEventListener('click', () => {
-        const name = $('custName').value.trim();
-        const contact = $('custContact').value.trim();
-        if (!name) {
-          showToast('顧客未選択', '案内メールを送信する顧客を選択してください。');
-          return;
-        }
-        showToast('事前案内メール送信完了', `${name} 様（${contact || '連絡先未登録'}）へ集合時間・持ち物案内メールを送信しました。`);
-      });
-
-      $('createThankYouDraftBtn').addEventListener('click', createThankYouGmailDraft);
-      $('generateIgDraftBtn').addEventListener('click', generateInstagramDraft);
-      $('simulateReplyBtn').addEventListener('click', simulateThankYouReply);
-
-      $('syncScheduleSheetBtn').addEventListener('click', syncSchedulesToGasSheet);
-      $('syncRosterSheetBtn').addEventListener('click', syncCustomersToGasSheet);
-      $('downloadRosterCsvBtn').addEventListener('click', downloadCustomerRosterCsv);
-
-      $('testErrorNotifyBtn').addEventListener('click', () => {
-        reportErrorToEmail('手動テスト通知', new Error('テスト検知：アプリ監視システムからの動作確認通知です。'));
-      });
-
-      $('sendManualFeedbackBtn').addEventListener('click', () => {
-        const msg = $('manualFeedbackInput').value.trim();
-        if (!msg) return;
-        reportErrorToEmail('ユーザーフィードバック送信', msg);
-        $('manualFeedbackInput').value = '';
-      });
-    });
-  </script>
-</body>
-</html>
+              id="downloadRosterCsv

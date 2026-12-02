@@ -22,6 +22,35 @@
   <p id="gas-status" style="margin-top: 10px; font-size: 13px; color: #334155;">未確認</p>
 </section>
 
+<!-- 2. Googleカレンダー予定追加（まずはここから試せる最小フォーム） -->
+<section id="gcal-sync-box" style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin: 16px 0; max-width: 640px;">
+  <h3 style="margin-top: 0;">Googleカレンダーへ予定追加</h3>
+
+  <div style="margin-bottom: 10px;">
+    <label for="cal-title" style="display: block; font-size: 13px; font-weight: bold;">予定タイトル</label>
+    <input id="cal-title" type="text" placeholder="例：〇〇様 ファンダイビング" style="width: 100%; padding: 8px; margin-top: 4px;" />
+  </div>
+
+  <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+    <div style="flex: 1; min-width: 220px;">
+      <label for="cal-start" style="display: block; font-size: 13px; font-weight: bold;">開始日時</label>
+      <input id="cal-start" type="datetime-local" style="width: 100%; padding: 8px; margin-top: 4px;" />
+    </div>
+    <div style="flex: 1; min-width: 220px;">
+      <label for="cal-end" style="display: block; font-size: 13px; font-weight: bold;">終了日時（空欄なら1時間後）</label>
+      <input id="cal-end" type="datetime-local" style="width: 100%; padding: 8px; margin-top: 4px;" />
+    </div>
+  </div>
+
+  <div style="margin-bottom: 12px;">
+    <label for="cal-desc" style="display: block; font-size: 13px; font-weight: bold;">メモ・詳細</label>
+    <input id="cal-desc" type="text" placeholder="例：ポイント・集合時間など" style="width: 100%; padding: 8px; margin-top: 4px;" />
+  </div>
+
+  <button type="button" id="cal-send-btn">Googleカレンダーに追加</button>
+  <p id="cal-status" style="margin-top: 10px; font-size: 13px; color: #334155;">未送信</p>
+</section>
+
 <script>
 (() => {
   const STORAGE_KEY_URL = 'gas_webapp_url_v1';
@@ -92,7 +121,6 @@
   async function autoNotifyError(title, detail, type = 'auto_error') {
     const signature = `${title}|${detail}`;
     const now = Date.now();
-    // 同じエラーが30秒以内に連続発生した場合はスパム防止のためスキップ
     if (signature === lastErrorSignature && now - lastErrorSentAt < 30000) {
       return;
     }
@@ -110,7 +138,6 @@
     );
   }
 
-  // 未処理のJSエラー・Promise拒否を拾って自動通知
   window.addEventListener('error', (event) => {
     const detail = `${event.message || '不明なエラー'} (${event.filename || ''}:${event.lineno || ''})`;
     autoNotifyError('Webアプリ画面エラー', detail, 'window_error');
@@ -150,10 +177,67 @@
     }
   });
 
-  // 外部（既存の予定登録・お礼メール処理など）から呼び出せるように公開
+  // 外部から呼び出せるように公開
   window.DivingGasClient = {
     send: sendToGas,
     notifyError: autoNotifyError
   };
+
+  // 4. カレンダー予定追加ボタンの処理
+  const calTitleEl = document.getElementById('cal-title');
+  const calStartEl = document.getElementById('cal-start');
+  const calEndEl = document.getElementById('cal-end');
+  const calDescEl = document.getElementById('cal-desc');
+  const calSendBtn = document.getElementById('cal-send-btn');
+  const calStatusEl = document.getElementById('cal-status');
+
+  function setCalStatus(text, isError = false) {
+    if (!calStatusEl) return;
+    calStatusEl.textContent = text;
+    calStatusEl.style.color = isError ? '#b91c1c' : '#0f766e';
+  }
+
+  calSendBtn?.addEventListener('click', async () => {
+    const title = (calTitleEl?.value || '').trim();
+    const startVal = calStartEl?.value || '';
+    const endVal = calEndEl?.value || '';
+    const description = (calDescEl?.value || '').trim();
+
+    if (!title || !startVal) {
+      setCalStatus('予定タイトルと開始日時を入力してください。', true);
+      return;
+    }
+
+    const startDate = new Date(startVal);
+    if (isNaN(startDate.getTime())) {
+      setCalStatus('開始日時の形式が正しくありません。', true);
+      return;
+    }
+
+    const endDate = endVal ? new Date(endVal) : new Date(startDate.getTime() + 60 * 60 * 1000);
+    if (isNaN(endDate.getTime()) || endDate <= startDate) {
+      setCalStatus('終了日時は開始日時より後に設定してください。', true);
+      return;
+    }
+
+    calSendBtn.disabled = true;
+    setCalStatus('Googleカレンダーへ追加中...');
+
+    const res = await window.DivingGasClient.send('create_gcal_event', {
+      title,
+      startIso: startDate.toISOString(),
+      endIso: endDate.toISOString(),
+      description
+    });
+
+    calSendBtn.disabled = false;
+
+    if (!res.ok) {
+      setCalStatus('追加失敗: ' + res.error, true);
+      return;
+    }
+
+    setCalStatus(`追加完了: ${res.data?.title || title}`);
+  });
 })();
 </script>

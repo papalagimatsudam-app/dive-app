@@ -392,8 +392,6 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="mailTemplateSelect">連携メール保存テンプレ選択</label>
             <select id="mailTemplateSelect" onchange="applySelectedMailTemplate()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
               <option value="">-- テンプレを選択 --</option>
-              <option value="builtin_guide">【標準】集合時間・持ち物・レンタル案内</option>
-              <option value="builtin_thanks">【標準】ダイビングご参加御礼</option>
             </select>
           </div>
           <div>
@@ -403,8 +401,19 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1" for="mailTo">宛先メールアドレス *</label>
-            <input id="mailTo" type="email" required placeholder="customer@example.com" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <label class="block text-xs font-semibold text-slate-600" for="mailContactLabelSelect">Google連絡先：ラベル一括選択</label>
+              <button type="button" onclick="loadContactLabelsFromGas()" class="text-[11px] text-sky-700 hover:underline font-semibold">
+                <i class="fa-solid fa-rotate mr-0.5"></i>連絡先同期
+              </button>
+            </div>
+            <select id="mailContactLabelSelect" onchange="applyContactLabelToMailForm()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="">-- ラベルから一括宛先入力 --</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" for="mailTo">宛先メールアドレス *（カンマ区切り一括送信対応）</label>
+            <input id="mailTo" type="text" required placeholder="customer@example.com（複数時はカンマ区切り）" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="mailAiTone">AI文面トーン（今後追加可能）</label>
@@ -414,7 +423,7 @@
               <option value="formal">フォーマル・丁寧</option>
             </select>
           </div>
-          <div class="sm:col-span-2">
+          <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="mailSubject">件名 *</label>
             <input id="mailSubject" type="text" required placeholder="【ご案内】ダイビングご予約詳細・集合時間について" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
           </div>
@@ -470,16 +479,16 @@
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="reportTemplateSelect">1. 報告書テンプレ選択</label>
             <select id="reportTemplateSelect" onchange="applyReportTemplateAndSync()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-              <option value="daily_tour">ツアー・ファンダイブ報告書</option>
-              <option value="training">講習・トレーニング報告書</option>
-              <option value="incident">安全・ヒヤリハット/器材報告書</option>
+              <option value="">-- 報告書テンプレを選択 --</option>
             </select>
           </div>
 
           <div>
             <div class="flex items-center justify-between gap-1 mb-1">
-              <label class="block text-xs font-semibold text-slate-600" for="reportRecipientSelect">4. 送信先（連絡先：ラベル）</label>
-              <button type="button" onclick="loadContactLabelsFromGas()" class="text-[11px] text-sky-700 hover:underline font-semibold">連絡先ラベル取得</button>
+              <label class="block text-xs font-semibold text-slate-600" for="reportRecipientSelect">4. 送信先（Google連絡先：ラベル一括）</label>
+              <button type="button" onclick="loadContactLabelsFromGas()" class="text-[11px] text-sky-700 hover:underline font-semibold">
+                <i class="fa-solid fa-rotate mr-0.5"></i>連絡先同期
+              </button>
             </div>
             <select id="reportRecipientSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
               <option value="">-- 連絡先ラベルを選択 --</option>
@@ -727,6 +736,17 @@
   <script>
     const STORAGE_KEY = "dive_ops_manager_state_v1";
 
+    const CUSTOMER_ALLOWED_TEMPLATES = [
+      "【パパラギ那覇店】営業終了のご挨拶と今後のご案内",
+      "【クリスマス】この冬、ご一緒に伊豆の海へ潜りませんか？"
+    ];
+
+    const REPORT_ALLOWED_TEMPLATES = [
+      "/OW海洋報告書",
+      "のんびりツアー引継ぎ報告書",
+      "/ 武蔵小金井プール報告書"
+    ];
+
     const DEFAULT_STATE = {
       activeTab: "home",
       calendarView: "month",
@@ -743,9 +763,7 @@
       mailLogs: [],
       mailTemplates: [],
       contactLabels: [
-        { label: "本部・統括", email: "papalagimatsuda.m@gmail.com" },
-        { label: "器材管理", email: "papalagimatsuda.m@gmail.com" },
-        { label: "スタッフ共有", email: "papalagimatsuda.m@gmail.com" }
+        { label: "本部・統括", email: "papalagimatsuda.m@gmail.com", emails: ["papalagimatsuda.m@gmail.com"] }
       ],
       igAccount: "",
       igDrafts: [],
@@ -792,6 +810,7 @@
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       refreshCustomerSelectors();
+      refreshContactLabelSelectors();
       refreshReportSelectors();
       renderAnalytics();
     }
@@ -848,6 +867,9 @@
       } else if (target === "customers") {
         renderCustomers();
       } else if (target === "comms") {
+        rebuildMailTemplateSelect();
+        rebuildReportTemplateSelect();
+        refreshContactLabelSelectors();
         refreshReportSelectors();
         syncReportWithCalendarDate();
         renderIgDrafts();
@@ -1961,29 +1983,47 @@
       }
     }
 
+    function applyContactLabelToMailForm() {
+      const sel = document.getElementById("mailContactLabelSelect");
+      if (!sel || !sel.value) return;
+      const mailToEl = document.getElementById("mailTo");
+      if (mailToEl) {
+        mailToEl.value = sel.value;
+      }
+      const chosenOption = sel.options[sel.selectedIndex];
+      showToast(`ラベル「${chosenOption ? chosenOption.text : ""}」の連絡先を一括宛先にセットしました。`, "info");
+    }
+
+    function normalizeTemplateMatchText(str) {
+      return String(str || "").replace(/\s+/g, "").toLowerCase();
+    }
+
+    function matchesAllowedTemplate(tplObj, allowedList) {
+      const hay = normalizeTemplateMatchText(`${tplObj.subject || ""} ${tplObj.title || ""}`);
+      return allowedList.some((kw) => hay.includes(normalizeTemplateMatchText(kw)));
+    }
+
     async function fetchGmailTemplatesFromGas(target = "mail") {
       if (!state.settings.gasUrl) {
-        showToast("GAS URL未設定のため標準テンプレを表示しています（GAS連携でGmail保存テンプレを取得可能）。", "info");
+        showToast("GAS URL未設定のため、設定タブからGAS WebアプリURLを登録してください。", "info");
         return;
       }
       try {
         const res = await callGas("get_gmail_templates", {
-          query: target === "report"
-            ? "label:テンプレート OR subject:報告 OR subject:テンプレ"
-            : "label:テンプレート OR subject:テンプレ OR subject:案内"
+          query: "label:テンプレート OR subject:テンプレ OR subject:テンプレート OR subject:ひな形 OR subject:パパラギ那覇店 OR subject:クリスマス OR subject:報告書"
         });
         const d = res.data || res;
         const list = Array.isArray(d.templates) ? d.templates : [];
         state.mailTemplates = list;
         saveState();
         rebuildMailTemplateSelect();
-        if (target === "report" && list.length > 0) {
-          const bodyEl = document.getElementById("reportBody");
-          const subjEl = document.getElementById("reportSubject");
-          if (list[0].subject && subjEl) subjEl.value = list[0].subject;
-          if (list[0].body && bodyEl) bodyEl.value = list[0].body;
-        }
-        showToast(`Gmailから${list.length}件のテンプレを取得しました。`, "success");
+        rebuildReportTemplateSelect();
+
+        const filteredCount = target === "report"
+          ? list.filter((t) => matchesAllowedTemplate(t, REPORT_ALLOWED_TEMPLATES)).length
+          : list.filter((t) => matchesAllowedTemplate(t, CUSTOMER_ALLOWED_TEMPLATES)).length;
+
+        showToast(`Gmailテンプレを同期しました（該当対象: ${filteredCount}件）。`, "success");
       } catch (err) {
         showToast("Gmailテンプレ取得エラー: " + err.message, "error");
       }
@@ -1992,15 +2032,15 @@
     function rebuildMailTemplateSelect() {
       const sel = document.getElementById("mailTemplateSelect");
       if (!sel) return;
-      const baseHtml = `
-        <option value="">-- テンプレを選択 --</option>
-        <option value="builtin_guide">【標準】集合時間・持ち物・レンタル案内</option>
-        <option value="builtin_thanks">【標準】ダイビングご参加御礼</option>
-      `;
-      const extraHtml = (state.mailTemplates || []).map((t) =>
-        `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`
+      const cur = sel.value;
+      const matched = (state.mailTemplates || []).filter((t) => matchesAllowedTemplate(t, CUSTOMER_ALLOWED_TEMPLATES));
+      const optionsHtml = matched.map((t) =>
+        `<option value="${escapeHtml(t.id)}">${escapeHtml(t.subject || t.title)}</option>`
       ).join("");
-      sel.innerHTML = baseHtml + extraHtml;
+      sel.innerHTML = `<option value="">-- テンプレを選択 --</option>` + optionsHtml;
+      if (cur && Array.from(sel.options).some((o) => o.value === cur)) {
+        sel.value = cur;
+      }
     }
 
     function applySelectedMailTemplate() {
@@ -2009,18 +2049,24 @@
       const subjEl = document.getElementById("mailSubject");
       const bodyEl = document.getElementById("mailBody");
 
-      if (val === "builtin_guide") {
-        subjEl.value = "【ご案内】ダイビングご予約詳細・集合時間について";
-        bodyEl.value = "本日はよろしくお願いいたします。\n集合時間・集合場所をご確認のうえ、水着・タオル・飲み物をお持ちください。\nレンタル器材もご準備してお待ちしております。";
-      } else if (val === "builtin_thanks") {
-        subjEl.value = "本日はダイビングにご参加ありがとうございました！";
-        bodyEl.value = "本日はご参加いただき誠にありがとうございました。\nまた海でお会いできるのを楽しみにしております。";
-      } else {
-        const found = (state.mailTemplates || []).find((t) => t.id === val);
-        if (found) {
-          if (found.subject) subjEl.value = found.subject;
-          if (found.body) bodyEl.value = found.body;
-        }
+      const found = (state.mailTemplates || []).find((t) => t.id === val);
+      if (found) {
+        if (found.subject) subjEl.value = found.subject;
+        if (found.body) bodyEl.value = found.body;
+      }
+    }
+
+    function rebuildReportTemplateSelect() {
+      const sel = document.getElementById("reportTemplateSelect");
+      if (!sel) return;
+      const cur = sel.value;
+      const matched = (state.mailTemplates || []).filter((t) => matchesAllowedTemplate(t, REPORT_ALLOWED_TEMPLATES));
+      const optionsHtml = matched.map((t) =>
+        `<option value="${escapeHtml(t.id)}">${escapeHtml(t.subject || t.title)}</option>`
+      ).join("");
+      sel.innerHTML = `<option value="">-- 報告書テンプレを選択 --</option>` + optionsHtml;
+      if (cur && Array.from(sel.options).some((o) => o.value === cur)) {
+        sel.value = cur;
       }
     }
 
@@ -2185,31 +2231,59 @@
       state.notes.mail = note;
       saveState();
       renderAnalytics();
-      showToast(mode === "send" ? "顧客メールを送信（ログ記録）しました。" : "Gmail下書き（ログ記録）を保存しました。", "success");
+      showToast(mode === "send" ? "顧客メールを一括送信（ログ記録）しました。" : "Gmail下書き（ログ記録）を保存しました。", "success");
     }
 
     async function loadContactLabelsFromGas() {
       if (!state.settings.gasUrl) {
-        showToast("GAS URL未設定のため初期ラベルを表示しています。", "info");
+        showToast("GAS URL未設定のため、設定タブからGAS WebアプリURLを登録してください。", "info");
         return;
       }
       try {
+        showToast("Googleコンタクトのラベル・連絡先を同期中...", "info");
         const res = await callGas("get_contact_labels", {});
         const d = res.data || res;
         const labels = Array.isArray(d.labels) ? d.labels : [];
         if (labels.length > 0) {
-          state.contactLabels = labels.map((item) => ({
-            label: item.label,
-            email: (Array.isArray(item.emails) && item.emails.length > 0)
-              ? item.emails.join(",")
-              : (item.email || state.settings.notifyEmail)
-          }));
+          state.contactLabels = labels.map((item) => {
+            const addrList = Array.isArray(item.emails) && item.emails.length > 0
+              ? item.emails
+              : String(item.email || state.settings.notifyEmail).split(/[,;、\s]+/).filter(Boolean);
+            return {
+              label: item.label,
+              email: addrList.join(", "),
+              emails: addrList,
+              count: addrList.length
+            };
+          });
           saveState();
+          refreshContactLabelSelectors();
           refreshReportSelectors();
-          showToast(`連絡先ラベルを${labels.length}件取得しました。`, "success");
+          showToast(`Googleコンタクトから${labels.length}件のラベルを同期しました。`, "success");
+        } else {
+          showToast("Googleコンタクトにユーザー作成ラベルが見つかりませんでした。", "info");
         }
       } catch (err) {
-        showToast("連絡先ラベル取得エラー: " + err.message, "error");
+        showToast("連絡先ラベル同期エラー: " + err.message, "error");
+      }
+    }
+
+    function buildContactLabelOptionsHtml(placeholderText) {
+      const options = (state.contactLabels || []).map((c) => {
+        const count = Array.isArray(c.emails) ? c.emails.length : 1;
+        return `<option value="${escapeHtml(c.email)}">${escapeHtml(c.label)}（${count}件）</option>`;
+      }).join("");
+      return `<option value="">${escapeHtml(placeholderText)}</option>` + options;
+    }
+
+    function refreshContactLabelSelectors() {
+      const mailLabelSel = document.getElementById("mailContactLabelSelect");
+      if (mailLabelSel) {
+        const cur = mailLabelSel.value;
+        mailLabelSel.innerHTML = buildContactLabelOptionsHtml("-- ラベルから一括宛先入力 --");
+        if (cur && Array.from(mailLabelSel.options).some((o) => o.value === cur)) {
+          mailLabelSel.value = cur;
+        }
       }
     }
 
@@ -2217,10 +2291,10 @@
       const recSel = document.getElementById("reportRecipientSelect");
       if (recSel) {
         const cur = recSel.value;
-        recSel.innerHTML = `<option value="">-- 連絡先ラベルを選択 --</option>` + (state.contactLabels || []).map((c) =>
-          `<option value="${escapeHtml(c.email)}">${escapeHtml(c.label)} (${escapeHtml(c.email)})</option>`
-        ).join("");
-        recSel.value = cur;
+        recSel.innerHTML = buildContactLabelOptionsHtml("-- 連絡先ラベルを選択 --");
+        if (cur && Array.from(recSel.options).some((o) => o.value === cur)) {
+          recSel.value = cur;
+        }
       }
 
       const addCustSel = document.getElementById("reportAddCustomerSelect");
@@ -2290,24 +2364,29 @@
 
     function applyReportTemplateAndSync() {
       const repDate = document.getElementById("reportDate").value || state.cursorDate || formatIsoDate(new Date());
-      const tpl = document.getElementById("reportTemplateSelect").value;
+      const tplId = document.getElementById("reportTemplateSelect").value;
       const subjEl = document.getElementById("reportSubject");
+      const foundTpl = (state.mailTemplates || []).find((t) => t.id === tplId);
 
-      const prefix = tpl === "training" ? "【講習報告】" : tpl === "incident" ? "【安全・器材報告】" : "【ツアー報告】";
       if (subjEl) {
-        subjEl.value = `${prefix} ${repDate} ダイビング報告書`;
+        if (foundTpl && foundTpl.subject) {
+          subjEl.value = `${repDate} ${foundTpl.subject}`;
+        } else {
+          subjEl.value = `${repDate} ダイビング報告書`;
+        }
       }
       rebuildReportBodyFromParticipants();
     }
 
     function rebuildReportBodyFromParticipants() {
       const repDate = document.getElementById("reportDate").value || state.cursorDate || formatIsoDate(new Date());
-      const tpl = document.getElementById("reportTemplateSelect").value;
+      const tplId = document.getElementById("reportTemplateSelect").value;
       const weight = document.getElementById("reportWeight").value || "0kg";
       const residualAir = document.getElementById("reportResidualAir").value || "50bar";
       const bodyEl = document.getElementById("reportBody");
       if (!bodyEl) return;
 
+      const foundTpl = (state.mailTemplates || []).find((t) => t.id === tplId);
       const daySchedules = state.schedules.filter((s) => s.date === repDate);
       const scheduleSummary = daySchedules.length > 0
         ? daySchedules.map((s) => `${s.time || "終日"} ${s.title}`).join(" / ")
@@ -2323,11 +2402,9 @@
           }).filter(Boolean).join("\n")
         : "対象顧客なし";
 
-      const heading = tpl === "training"
-        ? "講習実施内容・スキルチェック状況"
-        : tpl === "incident"
-          ? "安全管理・器材/ヒヤリハット報告"
-          : "ツアー実施内容・海況メモ";
+      const templateBodyBlock = foundTpl && foundTpl.body
+        ? `\n\n${foundTpl.body}`
+        : `\n\n【実施内容・海況メモ】\n・`;
 
       bodyEl.value = [
         `日付: ${repDate}`,
@@ -2335,11 +2412,8 @@
         `ウェイト数: ${weight} / 残圧: ${residualAir}`,
         ``,
         `【ゲスト情報】`,
-        guestLines,
-        ``,
-        `【${heading}】`,
-        `・`
-      ].join("\n");
+        guestLines
+      ].join("\n") + templateBodyBlock;
     }
 
     async function proofreadReportWithAi() {
@@ -2394,7 +2468,7 @@
       });
       saveState();
       renderAnalytics();
-      showToast(mode === "send" ? "報告書を送信しました。" : "報告書の下書きを作成しました。", "success");
+      showToast(mode === "send" ? "報告書を一括送信しました。" : "報告書の下書きを作成しました。", "success");
     }
 
     function saveIgAccount() {
@@ -2677,8 +2751,10 @@
 
       updateGasBadge();
       refreshCustomerSelectors();
+      refreshContactLabelSelectors();
       refreshReportSelectors();
       rebuildMailTemplateSelect();
+      rebuildReportTemplateSelect();
       setCalendarView(state.calendarView || "month");
       renderDailyRentalSummary();
       renderBookingList();

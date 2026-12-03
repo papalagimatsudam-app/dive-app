@@ -17,7 +17,6 @@
       color: #0f172a;
       -webkit-tap-highlight-color: transparent;
     }
-    /* iOS Safari 自動ズーム防止＆タップ領域確保 */
     input, select, textarea, button {
       font-size: 16px;
     }
@@ -35,7 +34,6 @@
     .bottom-tab-bar {
       padding-bottom: max(0.5rem, var(--safe-bottom));
     }
-    /* 薄いグレー備考欄（上書き保存用） */
     .note-grey {
       background-color: #e2e8f0;
       color: #1e293b;
@@ -62,7 +60,6 @@
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
 
-  <!-- ヘッダー -->
   <header class="sticky top-0 z-30 bg-sky-900 text-white shadow-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -83,21 +80,15 @@
     </div>
   </header>
 
-  <!-- メインコンテンツ -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-tab-safe space-y-4">
 
-    <!-- 共通通知バナー -->
     <div id="toastBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium shadow-sm border flex items-center justify-between gap-3">
       <span id="toastMessage"></span>
       <button type="button" onclick="hideToast()" class="text-xs opacity-75 hover:opacity-100 px-2 py-1">閉じる</button>
     </div>
 
-    <!-- =========================================================
-         ① ホーム（カレンダー最上段・直接編集/削除・Googleカレンダー反映）
-         ========================================================= -->
+    <!-- ① ホーム -->
     <section id="panel-home" data-tab-panel="home" class="space-y-4">
-
-      <!-- カレンダーカード（最上段） -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 sm:gap-2">
@@ -120,7 +111,6 @@
           </div>
         </div>
 
-        <!-- コンパクト直接入力バー（日付・時間・終日・公休・内容選択/直接入力・顧客/スタッフ・保存） -->
         <form id="quickScheduleForm" onsubmit="handleQuickScheduleSubmit(event)" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 sm:p-3 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span id="quickFormModeLabel" class="text-xs font-bold text-sky-800">
@@ -139,7 +129,6 @@
 
           <input type="hidden" id="schedEditId" value="" />
 
-          <!-- コンパクト日付・時間・終日・公休・内容選択/直接入力・顧客/スタッフ・保存 -->
           <div class="grid grid-cols-12 gap-1.5 sm:gap-2 items-center">
             <div class="col-span-5 sm:col-span-2 min-w-0">
               <label class="sr-only" for="schedDate">日付</label>
@@ -187,17 +176,14 @@
             </div>
           </div>
 
-          <!-- 薄いグレー備考欄（上書き保存） -->
           <div>
             <input id="schedNote" type="text" placeholder="備考（薄いグレー欄・入力内容で上書き保存されます）" class="w-full px-2.5 py-1.5 rounded-lg border note-grey text-xs sm:text-sm" />
           </div>
         </form>
 
-        <!-- カレンダー本体 -->
         <div id="calendarContainer" class="w-full"></div>
       </div>
 
-      <!-- 日毎のレンタル器材集計＆貸出先一覧 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -214,7 +200,6 @@
         <div id="dailyRentalSummaryContainer" class="space-y-3"></div>
       </div>
 
-      <!-- スケジュール一覧（直接 編集 / 削除 / Googleカレンダーに反映 / 顧客情報表示） -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -235,9 +220,7 @@
       </div>
     </section>
 
-    <!-- =========================================================
-         ② 顧客情報（担当顧客情報・器材レンタル）
-         ========================================================= -->
+    <!-- ② 顧客情報 -->
     <section id="panel-customers" data-tab-panel="customers" class="hidden space-y-4">
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <div class="flex items-center justify-between">
@@ -298,63 +281,22 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="custCert">ランク/本数</label>
             <input id="custCert" type="text" placeholder="例：AOW / 85本" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1" for="custRentalFee">レンタル料金（円）</label>
-            <input id="custRentalFee" type="number" min="0" step="100" placeholder="3500" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
-          </div>
 
-          <!-- 必要レンタル器材チェックボックス式 -->
           <div class="sm:col-span-2 lg:col-span-3">
             <span class="block text-xs font-semibold text-slate-600 mb-1.5">必要レンタル器材（チェックボックス）</span>
             <div id="custRentalCheckboxGroup" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="BCD" class="rounded border-slate-300 text-sky-700" />
-                <span>BCD</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="レギュレーター" class="rounded border-slate-300 text-sky-700" />
-                <span>レギュレーター</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="ウェットスーツ" class="rounded border-slate-300 text-sky-700" />
-                <span>ウェットスーツ</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="ドライスーツ" class="rounded border-slate-300 text-sky-700" />
-                <span>ドライスーツ</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="マスク" class="rounded border-slate-300 text-sky-700" />
-                <span>マスク</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="スノーケル" class="rounded border-slate-300 text-sky-700" />
-                <span>スノーケル</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="フィン" class="rounded border-slate-300 text-sky-700" />
-                <span>フィン</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="マリンブーツ" class="rounded border-slate-300 text-sky-700" />
-                <span>マリンブーツ</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="グローブ" class="rounded border-slate-300 text-sky-700" />
-                <span>グローブ</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="フード" class="rounded border-slate-300 text-sky-700" />
-                <span>フード</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="ダイブコンピュータ" class="rounded border-slate-300 text-sky-700" />
-                <span>ダイブコンピュータ</span>
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" name="custRentalItem" value="水中ライト" class="rounded border-slate-300 text-sky-700" />
-                <span>水中ライト</span>
-              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="BCD" class="rounded border-slate-300 text-sky-700" /><span>BCD</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="レギュレーター" class="rounded border-slate-300 text-sky-700" /><span>レギュレーター</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="ウェットスーツ" class="rounded border-slate-300 text-sky-700" /><span>ウェットスーツ</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="ドライスーツ" class="rounded border-slate-300 text-sky-700" /><span>ドライスーツ</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="マスク" class="rounded border-slate-300 text-sky-700" /><span>マスク</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="スノーケル" class="rounded border-slate-300 text-sky-700" /><span>スノーケル</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="フィン" class="rounded border-slate-300 text-sky-700" /><span>フィン</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="マリンブーツ" class="rounded border-slate-300 text-sky-700" /><span>マリンブーツ</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="グローブ" class="rounded border-slate-300 text-sky-700" /><span>グローブ</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="フード" class="rounded border-slate-300 text-sky-700" /><span>フード</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="ダイブコンピュータ" class="rounded border-slate-300 text-sky-700" /><span>ダイブコンピュータ</span></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="custRentalItem" value="水中ライト" class="rounded border-slate-300 text-sky-700" /><span>水中ライト</span></label>
             </div>
           </div>
 
@@ -370,19 +312,15 @@
         </form>
       </div>
 
-      <!-- 顧客一覧 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
         <h3 class="text-base font-bold text-slate-800">登録済み顧客一覧（<span id="customerCountSpan">0</span>名）</h3>
         <div id="customerListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
     </section>
 
-    <!-- =========================================================
-         ③ メール・SNS（任意メール検索＆最新Gmail抽出＆ファイル添付AI抽出・顧客メール・報告書作成・Instagram）
-         ========================================================= -->
+    <!-- ③ メール・SNS -->
     <section id="panel-comms" data-tab-panel="comms" class="hidden space-y-4">
 
-      <!-- 任意メール検索＆最新Gmail自動抽出＆ファイル添付AI抽出 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-bold text-slate-800">
@@ -393,18 +331,17 @@
               <i class="fa-solid fa-envelope-open-text mr-1"></i>最新Gmailを自動抽出＆更新
             </button>
             <label class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold cursor-pointer">
-              <i class="fa-solid fa-paperclip mr-1"></i>ファイル添付（Excel/PDF/CSV/TXT）
-              <input id="extractFileInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.txt,.md,.json" onchange="handleExtractFileSelected(event)" class="hidden" />
+              <i class="fa-solid fa-paperclip mr-1"></i>ファイル添付（PDF/Excel/Word/CSV/TXT）
+              <input id="extractFileInput" type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.md,.json" onchange="handleExtractFileSelected(event)" class="hidden" />
             </label>
           </div>
         </div>
 
         <div id="attachedFileInfo" class="text-xs text-slate-500">添付ファイル：なし</div>
 
-        <!-- 任意のメール検索バー -->
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
           <div class="flex flex-col sm:flex-row gap-2">
-            <input id="gmailSearchQuery" type="text" placeholder="任意のGmail検索条件（例：from:予約 OR ファンダイブ OR キャンセル）" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+            <input id="gmailSearchQuery" type="text" placeholder="任意のGmail検索条件（例：from:予約 OR has:attachment OR ファンダイブ）" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
             <button type="button" onclick="searchArbitraryGmail()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shrink-0">
               <i class="fa-solid fa-magnifying-glass mr-1"></i>任意メールを検索
             </button>
@@ -412,7 +349,6 @@
           <div id="gmailSearchResults" class="space-y-1.5 max-h-52 overflow-y-auto"></div>
         </div>
 
-        <!-- 抽出元テキスト／直接貼り付け欄 -->
         <div class="space-y-2">
           <label class="block text-xs font-semibold text-slate-600" for="extractSourceText">抽出対象メール本文・添付ファイル内容（任意の文章を直接貼り付け可能）</label>
           <textarea id="extractSourceText" rows="5" placeholder="ここに抽出したメール本文やメモを貼り付けるか、上のボタンからGmail/ファイルを読み込んでください..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"></textarea>
@@ -424,7 +360,6 @@
           </div>
         </div>
 
-        <!-- 抽出結果＆スケジュール反映確認パネル（反映する / 反映しない） -->
         <div id="extractionConfirmPanel" class="hidden p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-2.5">
           <div class="text-xs font-bold text-emerald-900">
             <i class="fa-solid fa-circle-check mr-1"></i>抽出結果・スケジュール反映プレビュー
@@ -441,14 +376,14 @@
         </div>
       </div>
 
-      <!-- 顧客メール作成（テンプレ選択・AI生成/添削・下書き・送信） -->
+      <!-- 顧客メール作成 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base sm:text-lg font-bold text-slate-800">
             <i class="fa-solid fa-paper-plane text-sky-700 mr-1.5"></i>顧客メール作成（下書き・送信）
           </h3>
-          <button type="button" onclick="loadGmailTemplates()" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-700">
-            <i class="fa-solid fa-rotate mr-1"></i>メールテンプレ読込
+          <button type="button" onclick="fetchGmailTemplatesFromGas('mail')" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-700">
+            <i class="fa-solid fa-rotate mr-1"></i>Gmailテンプレ取得
           </button>
         </div>
 
@@ -502,7 +437,11 @@
             <input id="mailNote" type="text" placeholder="送信時のメモや返信待ち条件（上書き保存）" class="w-full px-3 py-2 rounded-lg border note-grey" />
           </div>
         </div>
-        <div class="flex flex-wrap gap-2 justify-end pt-1">
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <input id="mailScheduleAt" type="datetime-local" aria-label="顧客メール送信時間指定" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+          <button type="button" onclick="scheduleCustomerMailWithTime()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+            <i class="fa-regular fa-clock mr-1"></i>時間指定送信
+          </button>
           <button type="button" onclick="handleMailAction('draft')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold">
             <i class="fa-regular fa-file-lines mr-1"></i>下書き保存
           </button>
@@ -512,20 +451,22 @@
         </div>
       </div>
 
-      <!-- 報告書作成（顧客メール作成の1つ下に配置） -->
+      <!-- 報告書作成 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base sm:text-lg font-bold text-slate-800">
             <i class="fa-solid fa-file-signature text-sky-700 mr-1.5"></i>報告書作成
           </h3>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="fetchGmailTemplatesFromGas('report')" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-700">
+              <i class="fa-solid fa-rotate mr-1"></i>Gmailテンプレ取得
+            </button>
             <label for="reportDate" class="text-xs font-semibold text-slate-600">対象日:</label>
             <input id="reportDate" type="date" onchange="syncReportWithCalendarDate()" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs sm:text-sm" />
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <!-- 1: テンプレ選択 -->
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="reportTemplateSelect">1. 報告書テンプレ選択</label>
             <select id="reportTemplateSelect" onchange="applyReportTemplateAndSync()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
@@ -535,15 +476,16 @@
             </select>
           </div>
 
-          <!-- 4: 送信先（連絡先：ラベルから選択） -->
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1" for="reportRecipientSelect">4. 送信先（連絡先：ラベル）</label>
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <label class="block text-xs font-semibold text-slate-600" for="reportRecipientSelect">4. 送信先（連絡先：ラベル）</label>
+              <button type="button" onclick="loadContactLabelsFromGas()" class="text-[11px] text-sky-700 hover:underline font-semibold">連絡先ラベル取得</button>
+            </div>
             <select id="reportRecipientSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
               <option value="">-- 連絡先ラベルを選択 --</option>
             </select>
           </div>
 
-          <!-- ウェイト数・残圧 選択式 -->
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1" for="reportWeight">ウェイト数</label>
@@ -568,7 +510,6 @@
             </div>
           </div>
 
-          <!-- 3: 顧客情報（カレンダー該当日程から同期・複数人追加可） -->
           <div class="sm:col-span-2 lg:col-span-3 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-bold text-slate-700">3. 対象ゲスト・顧客（カレンダー該当日程から同期・複数人追加可能）</span>
@@ -584,13 +525,11 @@
             <div id="reportParticipantsContainer" class="flex flex-wrap gap-1.5"></div>
           </div>
 
-          <!-- 2: 件名（日付をカレンダーと同期） -->
           <div class="sm:col-span-2 lg:col-span-3">
             <label class="block text-xs font-semibold text-slate-600 mb-1" for="reportSubject">2. 件名（カレンダー日付と同期）</label>
             <input id="reportSubject" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
           </div>
 
-          <!-- 本文＆AI添削 -->
           <div class="sm:col-span-2 lg:col-span-3">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
               <label class="block text-xs font-semibold text-slate-600" for="reportBody">報告書本文</label>
@@ -602,8 +541,11 @@
           </div>
         </div>
 
-        <!-- 6: 下書き作成・送信ボタン -->
-        <div class="flex flex-wrap gap-2 justify-end pt-1">
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <input id="reportScheduleAt" type="datetime-local" aria-label="報告書送信時間指定" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+          <button type="button" onclick="scheduleReportMailWithTime()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+            <i class="fa-regular fa-clock mr-1"></i>時間指定送信
+          </button>
           <button type="button" onclick="handleReportAction('draft')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold">
             <i class="fa-regular fa-file-lines mr-1"></i>6. 下書き作成
           </button>
@@ -613,7 +555,7 @@
         </div>
       </div>
 
-      <!-- Instagram アカウント紐づけ＆投稿下書き（写真添付：カメラロール・フォルダ・カメラ） -->
+      <!-- Instagram -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
         <h3 class="text-base sm:text-lg font-bold text-slate-800">
           <i class="fa-brands fa-instagram text-pink-600 mr-1.5"></i>Instagram アカウント紐づけ＆投稿下書き
@@ -635,7 +577,6 @@
             </select>
           </div>
 
-          <!-- 写真添付（カメラロール・フォルダ・カメラで撮る） -->
           <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
             <div class="text-xs font-bold text-slate-700">写真添付（カメラロール・フォルダ・カメラ）</div>
             <div class="flex flex-wrap gap-2">
@@ -672,9 +613,7 @@
       </div>
     </section>
 
-    <!-- =========================================================
-         ④ 統計と分析（変更なし）
-         ========================================================= -->
+    <!-- ④ 統計と分析 -->
     <section id="panel-analytics" data-tab-panel="analytics" class="hidden space-y-4">
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -717,9 +656,7 @@
       </div>
     </section>
 
-    <!-- =========================================================
-         ⑤ 設定（変更なし）
-         ========================================================= -->
+    <!-- ⑤ 設定 -->
     <section id="panel-settings" data-tab-panel="settings" class="hidden space-y-4">
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <h2 class="text-lg font-bold text-slate-800">
@@ -762,9 +699,6 @@
 
   </main>
 
-  <!-- =========================================================
-       画面下段常時固定ナビゲーションバー（①〜⑤ アイコン＋短縮ラベル・()なし）
-       ========================================================= -->
   <nav aria-label="メインナビゲーション" class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] bottom-tab-bar">
     <div class="max-w-7xl mx-auto grid grid-cols-5">
       <button type="button" id="tab-home" onclick="switchTab('home')" class="tab-btn flex flex-col items-center justify-center py-2 text-sky-700 font-bold">
@@ -890,9 +824,6 @@
         .replace(/'/g, "&#39;");
     }
 
-    /* =========================================================
-       タブ切り替え
-       ========================================================= */
     function switchTab(tabName) {
       const validTabs = ["home", "customers", "comms", "analytics", "settings"];
       const target = validTabs.includes(tabName) ? tabName : "home";
@@ -930,9 +861,6 @@
       saveState();
     }
 
-    /* =========================================================
-       カレンダー＆スケジュール（最上段・ハイライト・直接 編集/削除・GCal反映）
-       ========================================================= */
     function parseIsoDate(isoStr) {
       const parts = String(isoStr || "").split("-").map(Number);
       if (parts.length === 3 && !parts.some(isNaN)) {
@@ -949,7 +877,6 @@
       return `${y}-${m}-${d}`;
     }
 
-    // 公休：赤、ビーチツアー：紫、ボートツアー：ピンク、講習：グリーン
     function classifyScheduleCategory(title) {
       const t = String(title || "");
       if (t.includes("公休")) return "dayoff";
@@ -1085,7 +1012,6 @@
       setAllDayState(!isAllDay);
     }
 
-    // 公休ボタン：選択中の日付のまま時間は必ず終日、スケジュール内容に「松 公休」を自動反映
     function applyDayOffPreset() {
       const dateInput = document.getElementById("schedDate");
       if (!dateInput.value) {
@@ -1336,7 +1262,6 @@
         return;
       }
 
-      // 月表示（month）
       const year = cursor.getFullYear();
       const month = cursor.getMonth();
       titleEl.textContent = `${year}年${month + 1}月`;
@@ -1396,9 +1321,6 @@
       container.innerHTML = html;
     }
 
-    /* =========================================================
-       日毎のレンタル器材集計＆貸出一覧
-       ========================================================= */
     function findLinkedCustomer(item) {
       if (!item) return null;
       if (item.customerId) {
@@ -1440,7 +1362,6 @@
         const personLabel = sch.customerName || (cust ? cust.name : "") || sch.title || "未指定";
         const ageLabel = cust ? getFormattedCustomerAge(cust) : "";
         const bodySpec = (cust && cust.bodySpec) ? ` (${cust.bodySpec})` : (ageLabel ? ` (${ageLabel})` : "");
-        const fee = cust && cust.rentalFee ? Number(cust.rentalFee) : 0;
 
         if (rentalText) {
           const parts = rentalText.split(/[,、\/・\n]+/).map((p) => p.trim()).filter(Boolean);
@@ -1450,15 +1371,13 @@
           assignments.push({
             person: personLabel + bodySpec,
             scheduleTitle: sch.title,
-            rental: rentalText,
-            fee: fee
+            rental: rentalText
           });
         } else if (cust) {
           assignments.push({
             person: personLabel + bodySpec,
             scheduleTitle: sch.title,
-            rental: "レンタル器材なし",
-            fee: fee
+            rental: "レンタル器材なし"
           });
         }
       });
@@ -1485,7 +1404,7 @@
             <span class="text-slate-500">${escapeHtml(a.scheduleTitle)}</span>
           </div>
           <div class="text-sky-800 font-semibold mt-0.5">
-            <i class="fa-solid fa-box-open mr-1"></i>${escapeHtml(a.rental)}${a.fee ? `（¥${a.fee.toLocaleString()}）` : ""}
+            <i class="fa-solid fa-box-open mr-1"></i>${escapeHtml(a.rental)}
           </div>
         </div>
       `).join("") + `</div>`;
@@ -1590,9 +1509,6 @@
       }).join("");
     }
 
-    /* =========================================================
-       顧客情報＆器材レンタル
-       ========================================================= */
     function calcAgeFromBirthdate(birthdateStr) {
       if (!birthdateStr) return "";
       const parts = String(birthdateStr).split("-").map(Number);
@@ -1647,12 +1563,11 @@
       const cert = document.getElementById("custCert").value.trim();
       const rentalItems = getSelectedRentalCheckboxes();
       const rental = rentalItems.join(", ");
-      const rentalFee = Number(document.getElementById("custRentalFee").value || 0);
       const note = document.getElementById("custNote").value;
 
       if (!name) return;
 
-      const record = { name, gender, birthdate, age, shop, email, tel, ig, cert, rentalItems, rental, rentalFee, note };
+      const record = { name, gender, birthdate, age, shop, email, tel, ig, cert, rentalItems, rental, note };
 
       if (id) {
         const idx = state.customers.findIndex((c) => c.id === id);
@@ -1693,7 +1608,6 @@
         ? c.rentalItems
         : String(c.rental || "").split(/[,、\/・]+/).map((s) => s.trim()).filter(Boolean);
       setRentalCheckboxes(items);
-      document.getElementById("custRentalFee").value = c.rentalFee || "";
       document.getElementById("custNote").value = c.note || "";
       document.getElementById("customerForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -1719,11 +1633,9 @@
       document.getElementById("custIg").value = "";
       document.getElementById("custCert").value = "";
       setRentalCheckboxes([]);
-      document.getElementById("custRentalFee").value = "";
       document.getElementById("custNote").value = state.notes.customer || "";
     }
 
-    // 登録済みの顧客一覧は一旦そのまま
     function renderCustomers() {
       const container = document.getElementById("customerListContainer");
       const span = document.getElementById("customerCountSpan");
@@ -1748,7 +1660,7 @@
             </div>
           </div>
           ${c.email ? `<div class="text-xs text-slate-700"><i class="fa-regular fa-envelope mr-1 text-slate-400"></i>${escapeHtml(c.email)}</div>` : ""}
-          ${c.rental || c.rentalFee ? `<div class="text-xs text-sky-800 font-medium"><i class="fa-solid fa-mask-ventilator mr-1"></i>レンタル：${escapeHtml(c.rental || "-")}（¥${Number(c.rentalFee || 0).toLocaleString()}）</div>` : ""}
+          ${c.rental || c.rentalFee ? `<div class="text-xs text-sky-800 font-medium"><i class="fa-solid fa-mask-ventilator mr-1"></i>レンタル：${escapeHtml(c.rental || "-")}${c.rentalFee ? `（¥${Number(c.rentalFee).toLocaleString()}）` : ""}</div>` : ""}
           ${c.note ? `<div class="text-xs text-slate-600">備考：${escapeHtml(c.note)}</div>` : ""}
         </div>
       `).join("");
@@ -1783,9 +1695,6 @@
       }
     }
 
-    /* =========================================================
-       メール・SNS（任意Gmail検索・最新Gmail抽出・添付PDF/Excel/AI抽出プレビュー確認）
-       ========================================================= */
     async function fetchLatestGmailAndExtract() {
       const ta = document.getElementById("extractSourceText");
       if (!state.settings.gasUrl) {
@@ -1793,7 +1702,7 @@
         return;
       }
       try {
-        showToast("最新Gmail（添付PDF/Excel含む）を抽出中...", "info");
+        showToast("最新Gmail（添付PDF/Excel/Word含む）を抽出中...", "info");
         const res = await callGas("fetch_gmail_latest", { includeAttachments: true });
         const d = res.data || res;
         const combinedText = d.combinedText || d.text || d.body || d.message || "";
@@ -1828,7 +1737,7 @@
           <div class="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <div class="font-bold text-slate-800 truncate">${escapeHtml(m.subject || "(件名なし)")}</div>
-              <div class="text-slate-500 truncate">${escapeHtml(m.from || "")} ・ ${escapeHtml(m.date || "")}${m.attachmentsText ? " ・ 添付あり" : ""}</div>
+              <div class="text-slate-500 truncate">${escapeHtml(m.from || "")} ・ ${escapeHtml(m.date || "")}${m.attachmentsText ? " ・ 添付抽出あり" : ""}</div>
             </div>
             <button type="button" onclick="loadSearchedGmail(${idx})" class="shrink-0 px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold">
               読込＆抽出
@@ -1844,7 +1753,7 @@
       const list = window.__searchedGmailCache || [];
       const msg = list[idx];
       if (!msg) return;
-      const attachBlock = msg.attachmentsText ? `\n\n--- 添付ファイル内容（PDF/Excel等） ---\n${msg.attachmentsText}` : "";
+      const attachBlock = msg.attachmentsText ? `\n\n--- 添付ファイル内容（PDF/Excel/Word） ---\n${msg.attachmentsText}` : "";
       const combined = `件名: ${msg.subject || ""}\n差出人: ${msg.from || ""}\n日時: ${msg.date || ""}\n\n${msg.text || msg.body || ""}${attachBlock}`;
       document.getElementById("extractSourceText").value = combined;
       await runAiExtractionPreview();
@@ -1864,7 +1773,7 @@
 
         if (state.settings.gasUrl) {
           try {
-            showToast(`「${file.name}」をAI抽出中...`, "info");
+            showToast(`「${file.name}」から中身を抽出中...`, "info");
             const res = await callGas("extract_file_ai", {
               fileName: file.name,
               mimeType: file.type || "application/octet-stream",
@@ -1890,7 +1799,7 @@
           showExtractionPreviewPanel(parseTextHeuristic(decoded));
           showToast(`「${file.name}」の内容を読み込みました。`, "success");
         } else {
-          showToast(`「${file.name}」を添付しました。PDF/Excelの中身抽出にはGAS設定のextract_file_aiをご利用ください。`, "info");
+          showToast(`「${file.name}」を添付しました。PDF/Excel/Wordの中身抽出にはGAS設定のextract_file_aiをご利用ください。`, "info");
         }
       };
       reader.readAsDataURL(file);
@@ -2013,7 +1922,6 @@
             cert: "",
             rentalItems: [],
             rental: "",
-            rentalFee: 0,
             note: ext.note || ""
           });
           linkedCustomerId = newId;
@@ -2041,9 +1949,6 @@
       renderCustomers();
     }
 
-    /* =========================================================
-       顧客メール作成（テンプレ読込・AI生成/添削）
-       ========================================================= */
     function applyCustomerToMailForm() {
       const id = document.getElementById("mailCustomerPreset").value;
       const cust = state.customers.find((c) => c.id === id);
@@ -2056,28 +1961,31 @@
       }
     }
 
-    async function loadGmailTemplates() {
-      const sel = document.getElementById("mailTemplateSelect");
-      if (!sel) return;
+    async function fetchGmailTemplatesFromGas(target = "mail") {
       if (!state.settings.gasUrl) {
-        showToast("GAS URL未設定のため標準テンプレを表示しています（GAS連携でGmail保存テンプレも読込可能）。", "info");
+        showToast("GAS URL未設定のため標準テンプレを表示しています（GAS連携でGmail保存テンプレを取得可能）。", "info");
         return;
       }
       try {
-        const res = await callGas("search_gmail_messages", { query: "label:テンプレート OR subject:テンプレ", limit: 10 });
+        const res = await callGas("get_gmail_templates", {
+          query: target === "report"
+            ? "label:テンプレート OR subject:報告 OR subject:テンプレ"
+            : "label:テンプレート OR subject:テンプレ OR subject:案内"
+        });
         const d = res.data || res;
-        const msgs = Array.isArray(d.messages) ? d.messages : [];
-        state.mailTemplates = msgs.map((m, i) => ({
-          id: "gm_tpl_" + i,
-          title: `[Gmail] ${m.subject || "テンプレ"}`,
-          subject: m.subject || "",
-          body: m.text || ""
-        }));
+        const list = Array.isArray(d.templates) ? d.templates : [];
+        state.mailTemplates = list;
         saveState();
         rebuildMailTemplateSelect();
-        showToast(`Gmailから${msgs.length}件のテンプレを読み込みました。`, "success");
+        if (target === "report" && list.length > 0) {
+          const bodyEl = document.getElementById("reportBody");
+          const subjEl = document.getElementById("reportSubject");
+          if (list[0].subject && subjEl) subjEl.value = list[0].subject;
+          if (list[0].body && bodyEl) bodyEl.value = list[0].body;
+        }
+        showToast(`Gmailから${list.length}件のテンプレを取得しました。`, "success");
       } catch (err) {
-        showToast("テンプレ読込エラー: " + err.message, "error");
+        showToast("Gmailテンプレ取得エラー: " + err.message, "error");
       }
     }
 
@@ -2128,7 +2036,6 @@
         }
         return `いつもありがとうございます！\n\n${base}\n\n当日も安全第一で楽しんでいきましょう！何かあればいつでもご連絡ください。`;
       } else {
-        // proofread
         const normalized = clean
           .replace(/[！!]{2,}/g, "！")
           .replace(/[？?]{2,}/g, "？")
@@ -2188,6 +2095,63 @@
       showToast("AIでメール本文を添削しました。", "success");
     }
 
+    async function scheduleEmailCommon(to, subject, body, sendAtValue, noteLabel) {
+      if (!to || !subject || !body) {
+        showToast("宛先・件名・本文を入力してください。", "error");
+        return;
+      }
+      if (!sendAtValue) {
+        showToast("送信予定日時を指定してください。", "error");
+        return;
+      }
+      const sendAtIso = new Date(sendAtValue).toISOString();
+
+      if (state.settings.gasUrl) {
+        try {
+          await callGas("schedule_email", {
+            to,
+            subject,
+            body,
+            sendAt: sendAtIso,
+            note: noteLabel
+          });
+        } catch (err) {
+          showToast("GAS時間指定登録エラー（ローカルログには記録します）: " + err.message, "info");
+        }
+      }
+
+      state.mailLogs.unshift({
+        id: "sched_mail_" + Date.now(),
+        mode: "draft",
+        to,
+        subject,
+        body,
+        note: `${noteLabel}（時間指定: ${new Date(sendAtValue).toLocaleString("ja-JP")}）`,
+        replied: false,
+        createdAt: new Date().toLocaleString("ja-JP")
+      });
+      saveState();
+      renderAnalytics();
+      showToast(`時間指定送信を予約しました（${new Date(sendAtValue).toLocaleString("ja-JP")}）。`, "success");
+    }
+
+    async function scheduleCustomerMailWithTime() {
+      const to = document.getElementById("mailTo").value.trim();
+      const subject = document.getElementById("mailSubject").value.trim();
+      const body = document.getElementById("mailBody").value.trim();
+      const sendAt = document.getElementById("mailScheduleAt").value;
+      const note = document.getElementById("mailNote").value || "顧客メール";
+      await scheduleEmailCommon(to, subject, body, sendAt, note);
+    }
+
+    async function scheduleReportMailWithTime() {
+      const to = document.getElementById("reportRecipientSelect").value.trim() || state.settings.notifyEmail;
+      const subject = document.getElementById("reportSubject").value.trim();
+      const body = document.getElementById("reportBody").value.trim();
+      const sendAt = document.getElementById("reportScheduleAt").value;
+      await scheduleEmailCommon(to, subject, body, sendAt, "報告書");
+    }
+
     async function handleMailAction(mode) {
       const to = document.getElementById("mailTo").value.trim();
       const subject = document.getElementById("mailSubject").value.trim();
@@ -2224,9 +2188,31 @@
       showToast(mode === "send" ? "顧客メールを送信（ログ記録）しました。" : "Gmail下書き（ログ記録）を保存しました。", "success");
     }
 
-    /* =========================================================
-       報告書作成（1:テンプレ 2:日付同期 3:顧客同期・複数人追加 4:連絡先ラベル 5:AI添削 6:下書き/送信）
-       ========================================================= */
+    async function loadContactLabelsFromGas() {
+      if (!state.settings.gasUrl) {
+        showToast("GAS URL未設定のため初期ラベルを表示しています。", "info");
+        return;
+      }
+      try {
+        const res = await callGas("get_contact_labels", {});
+        const d = res.data || res;
+        const labels = Array.isArray(d.labels) ? d.labels : [];
+        if (labels.length > 0) {
+          state.contactLabels = labels.map((item) => ({
+            label: item.label,
+            email: (Array.isArray(item.emails) && item.emails.length > 0)
+              ? item.emails.join(",")
+              : (item.email || state.settings.notifyEmail)
+          }));
+          saveState();
+          refreshReportSelectors();
+          showToast(`連絡先ラベルを${labels.length}件取得しました。`, "success");
+        }
+      } catch (err) {
+        showToast("連絡先ラベル取得エラー: " + err.message, "error");
+      }
+    }
+
     function refreshReportSelectors() {
       const recSel = document.getElementById("reportRecipientSelect");
       if (recSel) {
@@ -2252,7 +2238,6 @@
       const targetDate = (repDateEl && repDateEl.value) ? repDateEl.value : (state.cursorDate || formatIsoDate(new Date()));
       if (repDateEl && !repDateEl.value) repDateEl.value = targetDate;
 
-      // カレンダーの該当日程から顧客を自動同期
       const matchedIds = [];
       state.schedules
         .filter((s) => s.date === targetDate)
@@ -2412,9 +2397,6 @@
       showToast(mode === "send" ? "報告書を送信しました。" : "報告書の下書きを作成しました。", "success");
     }
 
-    /* =========================================================
-       Instagram アカウント紐づけ＆写真添付＆投稿下書き
-       ========================================================= */
     function saveIgAccount() {
       state.igAccount = document.getElementById("igLinkedAccount").value.trim();
       saveState();
@@ -2519,9 +2501,6 @@
       `).join("");
     }
 
-    /* =========================================================
-       統計と分析（変更なし）
-       ========================================================= */
     function toggleMailReply(id) {
       const log = state.mailLogs.find((m) => m.id === id);
       if (!log) return;
@@ -2596,9 +2575,6 @@
       `).join("");
     }
 
-    /* =========================================================
-       GAS連携設定・通信
-       ========================================================= */
     function populateSettingsForm() {
       document.getElementById("cfgGasUrl").value = state.settings.gasUrl || "";
       document.getElementById("cfgSheetId").value = state.settings.sheetId || "";
@@ -2687,9 +2663,6 @@
       }
     }
 
-    /* =========================================================
-       初期描画
-       ========================================================= */
     document.addEventListener("DOMContentLoaded", () => {
       const initDate = state.cursorDate || formatIsoDate(new Date());
       document.getElementById("schedDate").value = initDate;
